@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Curve">
+<title>Curve – prototipo</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#111; --mut:#666; --line:#ddd; --acc:#0a64d6; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111; --fg:#eee; --mut:#999; --line:#333; --acc:#4da3ff; } }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:15px/1.4 -apple-system, system-ui, sans-serif; }
+  #app { display:flex; flex-direction:column; height:100%; padding-top:env(safe-area-inset-top); }
+  #map { flex:0 0 42%; min-height:200px; }
+  #panel { flex:1; overflow:auto; padding:10px 12px calc(14px + env(safe-area-inset-bottom)); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+  button { font:inherit; padding:10px 14px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button:disabled { opacity:.45; }
+  #status { color:var(--mut); font-size:13px; min-height:1.4em; }
+  details { margin:6px 0 10px; }
+  summary { color:var(--acc); }
+  label { display:inline-flex; flex-direction:column; font-size:12px; color:var(--mut); gap:2px; }
+  input[type=number] { width:92px; padding:8px; font:inherit; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+  .tw { overflow-x:auto; border:1px solid var(--line); border-radius:10px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; font-variant-numeric:tabular-nums; }
+  th, td { padding:6px 8px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line); }
+  th { position:sticky; top:0; background:var(--bg); color:var(--mut); font-weight:600; }
+  td:nth-child(4) { text-align:center; }
+  .sev1{background:#e5393555} .sev2{background:#fb8c0055} .sev3{background:#fdd83555} .sev4{background:#9ccc6555} .sev5{background:#4dd0e155} .sev6{background:#90a4ae33}
+  #sum { margin:6px 0; font-size:13px; }
+  textarea { width:100%; height:110px; font:12px ui-monospace, monospace; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:8px; margin-top:8px; }
+  .warn { font-size:12px; color:var(--mut); margin-top:10px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="map"></div>
+  <div id="panel">
+    <div class="row">
+      <button id="locate">📍 Dove sono</button>
+      <button id="go" class="primary" disabled>Calcola</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div id="status">Tocca la mappa: primo punto = partenza, secondo = arrivo.</div>
+    <details>
+      <summary>Parametri (auto)</summary>
+      <div class="row" style="margin-top:8px">
+        <label>Accel. laterale max (m/s²)<input id="aLat" type="number" step="0.1" value="4.0"></label>
+        <label>k minimo<input id="kLow" type="number" step="0.05" value="0.50"></label>
+        <label>k massimo<input id="kHigh" type="number" step="0.05" value="0.75"></label>
+      </div>
+      <div class="warn">v = √(k · a · R). Valori iniziali prudenti e da calibrare: sono ipotesi, non dati misurati.</div>
+    </details>
+    <div id="sum"></div>
+    <div class="tw" id="tw" hidden><table id="tbl"></table></div>
+    <div class="row" id="exp" style="margin-top:10px" hidden>
+      <button id="csv">Copia CSV</button>
+      <button id="json">Copia JSON</button>
+    </div>
+    <textarea id="out" hidden readonly></textarea>
+    <div class="warn">Prototipo di analisi della geometria stradale. Le velocità sono stime a scopo di test e non sostituiscono la segnaletica, i limiti di velocità o il tuo giudizio.</div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// Core: geometria strada -> curve -> range di velocità. Nessuna dipendenza dal DOM.
+const R_EARTH = 6371008.8;
+
+function makeProj(lon0, lat0) {
+  const la0 = lat0 * Math.PI / 180, lo0 = lon0 * Math.PI / 180, c = Math.cos(la0);
+  return {
+    fwd: (lon, lat) => [((lon * Math.PI / 180) - lo0) * c * R_EARTH, ((lat * Math.PI / 180) - la0) * R_EARTH],
+    inv: (x, y) => [(x / (c * R_EARTH) + lo0) * 180 / Math.PI, (y / R_EARTH + la0) * 180 / Math.PI],
+  };
+}
+
+// Ricampiona la polilinea a passo costante ds (m). out[k] sta a distanza k*ds.
+function resample(xy, ds) {
+  const out = [xy[0].slice()];
+  let cum = 0, next = ds;
+  for (let i = 1; i < xy.length; i++) {
+    const dx = xy[i][0] - xy[i - 1][0], dy = xy[i][1] - xy[i - 1][1];
+    const L = Math.hypot(dx, dy);
+    if (L === 0) continue;
+    while (cum + L >= next) {
+      const t = (next - cum) / L;
+      out.push([xy[i - 1][0] + dx * t, xy[i - 1][1] + dy * t]);
+      next += ds;
+    }
+    cum += L;
+  }
+  return out;
+}
+
+// Curvatura con segno (1/m) col metodo di Menger su tre punti a distanza w campioni.
+// Positivo = curva a sinistra.
+function curvature(pts, w) {
+  const n = pts.length, k = new Array(n).fill(0);
+  for (let i = w; i < n - w; i++) {
+    const A = pts[i - w], B = pts[i], C = pts[i + w];
+    const ab = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    const bc = Math.hypot(C[0] - B[0], C[1] - B[1]);
+    const ca = Math.hypot(A[0] - C[0], A[1] - C[1]);
+    const cross = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
+    const den = ab * bc * ca;
+    k[i] = den > 1e-9 ? 2 * cross / den : 0;
+  }
+  return k;
+}
+
+function movingAvg(a, win) {
+  const h = Math.floor(win / 2), out = new Array(a.length).fill(0);
+  for (let i = 0; i < a.length; i++) {
+    let s = 0, c = 0;
+    for (let j = Math.max(0, i - h); j <= Math.min(a.length - 1, i + h); j++) { s += a[j]; c++; }
+    out[i] = s / c;
+  }
+  return out;
+}
+
+// Scala rally: 1 = più stretta, 6 = più dolce.
+function severity(R) {
+  if (R < 20) return 1;
+  if (R < 40) return 2;
+  if (R < 70) return 3;
+  if (R < 110) return 4;
+  if (R < 170) return 5;
+  return 6;
+}
+
+// Trova le curve nel profilo di curvatura.
+function detectCurves(kRaw, ds, opt) {
+  const o = Object.assign({ enter: 1 / 200, exit: 1 / 300, minAngleDeg: 12, minLen: 15 }, opt);
+  const k = movingAvg(kRaw, 5);
+  const curves = [];
+  let i = 0;
+  while (i < k.length) {
+    if (Math.abs(k[i]) >= o.enter) {
+      const sign = Math.sign(k[i]);
+      let s = i, e = i;
+      while (e + 1 < k.length && Math.sign(k[e + 1]) === sign && Math.abs(k[e + 1]) >= o.exit) e++;
+      // estendi indietro finché sopra la soglia di uscita
+      while (s - 1 >= 0 && Math.sign(k[s - 1]) === sign && Math.abs(k[s - 1]) >= o.exit) s--;
+      let kmax = 0, ang = 0;
+      for (let j = s; j <= e; j++) { kmax = Math.max(kmax, Math.abs(k[j])); ang += Math.abs(kRaw[j]) * ds; }
+      const len = (e - s + 1) * ds;
+      const angDeg = ang * 180 / Math.PI;
+      if (angDeg >= o.minAngleDeg && len >= o.minLen) {
+        curves.push({ s, e, dir: sign > 0 ? 'S' : 'D', R: 1 / kmax, angDeg, len, startM: s * ds });
+      }
+      i = e + 1;
+    } else i++;
+  }
+  for (let c = 0; c < curves.length; c++) {
+    curves[c].gapNext = c + 1 < curves.length ? (curves[c + 1].s - curves[c].e) * ds : null;
+  }
+  return curves;
+}
+
+// Range di velocità (km/h) per una curva: v = sqrt(k * a_lat * R)
+function speedRange(R, aLat, kLow, kHigh, cap) {
+  const f = (k) => Math.min(cap, 3.6 * Math.sqrt(k * aLat * R));
+  return [f(kLow), f(kHigh)];
+}
+const round5 = (v) => Math.round(v / 5) * 5;
+
+function analyze(lonlat, params) {
+  const p = Object.assign({ ds: 10, w: 3, aLat: 4.0, kLow: 0.5, kHigh: 0.75, cap: 130 }, params);
+  const proj = makeProj(lonlat[0][0], lonlat[0][1]);
+  const xy = lonlat.map(([lo, la]) => proj.fwd(lo, la));
+  const pts = resample(xy, p.ds);
+  const kRaw = curvature(pts, p.w);
+  const curves = detectCurves(kRaw, p.ds, p.detect);
+  const rows = curves.map((c, i) => {
+    const [lo, hi] = speedRange(c.R, p.aLat, p.kLow, p.kHigh, p.cap);
+    return {
+      n: i + 1,
+      km: +(c.startM / 1000).toFixed(2),
+      lunghezza_m: Math.round(c.len),
+      direzione: c.dir,
+      raggio_min_m: Math.round(c.R),
+      angolo_gradi: Math.round(c.angDeg),
+      gravita: severity(c.R),
+      v_min_kmh: round5(lo),
+      v_max_kmh: round5(hi),
+      distanza_prossima_m: c.gapNext === null ? '' : Math.round(c.gapNext),
+    };
+  });
+  const latlngs = pts.map(([x, y]) => { const [lo, la] = proj.inv(x, y); return [la, lo]; });
+  return { rows, curves, latlngs, totalM: (pts.length - 1) * p.ds };
+}
+
+function toCSV(rows) {
+  if (!rows.length) return '';
+  const h = Object.keys(rows[0]);
+  return [h.join(','), ...rows.map(r => h.map(k => r[k]).join(','))].join('\n');
+}
+
+
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const map = L.map('map', { zoomControl: false }).setView([45.4642, 9.19], 12);
+  L.control.zoom({ position: 'topright' }).addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap'
+  }).addTo(map);
+
+  let A = null, B = null, mA = null, mB = null, layer = L.layerGroup().addTo(map), last = null;
+  const status = (t) => { $('status').textContent = t; };
+
+  function setPoint(latlng) {
+    if (A && B) clearAll();
+    const mk = (c) => L.circleMarker(latlng, { radius: 9, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1 }).addTo(map);
+    if (!A) { A = latlng; mA = mk('#2e7d32'); status('Partenza impostata. Tocca l’arrivo.'); }
+    else { B = latlng; mB = mk('#c62828'); status('Pronto. Premi Calcola.'); $('go').disabled = false; }
+  }
+  function clearAll() {
+    [mA, mB].forEach(m => m && map.removeLayer(m));
+    A = B = mA = mB = null; layer.clearLayers(); last = null;
+    $('go').disabled = true; $('tw').hidden = $('exp').hidden = $('out').hidden = true; $('sum').textContent = '';
+    status('Tocca la mappa: primo punto = partenza, secondo = arrivo.');
+  }
+  map.on('click', (e) => setPoint(e.latlng));
+  $('reset').onclick = clearAll;
+  $('locate').onclick = () => {
+    if (!navigator.geolocation) return status('Geolocalizzazione non disponibile.');
+    navigator.geolocation.getCurrentPosition(
+      (p) => { map.setView([p.coords.latitude, p.coords.longitude], 14); status('Posizione trovata.'); },
+      () => status('Posizione negata: consentila in Impostazioni di Safari.'),
+      { enableHighAccuracy: true, timeout: 10000 });
+  };
+
+  async function fetchRoute() {
+    const url = `https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson&alternatives=false`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('OSRM ' + r.status);
+    const j = await r.json();
+    if (j.code !== 'Ok' || !j.routes.length) throw new Error('Nessun percorso trovato');
+    return j.routes[0];
+  }
+
+  const COL = { 1:'#e53935', 2:'#fb8c00', 3:'#fdd835', 4:'#9ccc65', 5:'#4dd0e1', 6:'#90a4ae' };
+  const HEAD = ['n','km','lunghezza_m','direzione','raggio_min_m','angolo_gradi','gravita','v_min_kmh','v_max_kmh','distanza_prossima_m'];
+  const LBL  = ['#','km','lung. m','dir','R min m','angolo °','grav.','v min','v max','al prossimo m'];
+
+  $('go').onclick = async () => {
+    $('go').disabled = true; status('Calcolo del percorso più veloce…');
+    try {
+      const route = await fetchRoute();
+      const params = { aLat: +$('aLat').value, kLow: +$('kLow').value, kHigh: +$('kHigh').value };
+      const res = analyze(route.geometry.coordinates, params);
+      last = { route, res, params };
+      layer.clearLayers();
+      L.polyline(res.latlngs, { color: '#1565c0', weight: 4, opacity: .75 }).addTo(layer);
+      res.curves.forEach((c, i) => {
+        const sev = res.rows[i].gravita;
+        L.polyline(res.latlngs.slice(c.s, c.e + 1), { color: COL[sev], weight: 8 }).addTo(layer)
+          .bindTooltip(`${i + 1}: ${res.rows[i].direzione} R${res.rows[i].raggio_min_m} m`);
+      });
+      map.fitBounds(L.polyline(res.latlngs).getBounds(), { padding: [20, 20] });
+      render(res, route);
+      status('Fatto.');
+    } catch (e) {
+      status('Errore: ' + e.message + '. Il server di routing pubblico può essere lento o occupato: riprova.');
+    }
+    $('go').disabled = false;
+  };
+
+  function render(res, route) {
+    const km = (route.distance / 1000).toFixed(1), min = Math.round(route.duration / 60);
+    $('sum').textContent = `${km} km · ${min} min (stima del server di routing) · ${res.rows.length} curve`;
+    const t = $('tbl');
+    t.innerHTML = '<thead><tr>' + LBL.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>' +
+      res.rows.map(r => `<tr class="sev${r.gravita}">` + HEAD.map(k => `<td>${r[k]}</td>`).join('') + '</tr>').join('') + '</tbody>';
+    $('tw').hidden = $('exp').hidden = false;
+  }
+
+  async function copy(text) {
+    const ta = $('out'); ta.hidden = false; ta.value = text;
+    try { await navigator.clipboard.writeText(text); status('Copiato.'); }
+    catch (_) { ta.focus(); ta.select(); status('Seleziona e copia il testo qui sotto.'); }
+  }
+  $('csv').onclick = () => last && copy(toCSV(last.res.rows));
+  $('json').onclick = () => last && copy(JSON.stringify({
+    km: +(last.route.distance / 1000).toFixed(2), durata_server_min: Math.round(last.route.duration / 60),
+    profilo: 'auto', parametri: last.params, curve: last.res.rows
+  }, null, 1));
+})();
+</script>
+</body>
+</html>
