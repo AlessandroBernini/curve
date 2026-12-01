@@ -5,69 +5,123 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Curve">
-<title>Curve – prototipo</title>
+<title>Curve – prototipo v2</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-  :root { color-scheme: light dark; --bg:#fff; --fg:#111; --mut:#666; --line:#ddd; --acc:#0a64d6; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#111; --fg:#eee; --mut:#999; --line:#333; --acc:#4da3ff; } }
+  :root { color-scheme: light dark; --bg:#fff; --fg:#111; --mut:#666; --line:#ddd; --acc:#0a64d6; --bad:#c62828; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111; --fg:#eee; --mut:#999; --line:#333; --acc:#4da3ff; --bad:#ef5350; } }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:15px/1.4 -apple-system, system-ui, sans-serif; }
   #app { display:flex; flex-direction:column; height:100%; padding-top:env(safe-area-inset-top); }
-  #map { flex:0 0 42%; min-height:200px; }
+  #map { flex:0 0 40%; min-height:190px; }
+  body.rec #map { flex:0 0 38%; }
   #panel { flex:1; overflow:auto; padding:10px 12px calc(14px + env(safe-area-inset-bottom)); }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
   button { font:inherit; padding:10px 14px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
   button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  button.rec { background:var(--bad); border-color:var(--bad); color:#fff; font-weight:600; }
   button:disabled { opacity:.45; }
-  #status { color:var(--mut); font-size:13px; min-height:1.4em; }
+  #status { color:var(--mut); font-size:13px; min-height:1.4em; margin-bottom:6px; }
   details { margin:6px 0 10px; }
   summary { color:var(--acc); }
   label { display:inline-flex; flex-direction:column; font-size:12px; color:var(--mut); gap:2px; }
   input[type=number] { width:92px; padding:8px; font:inherit; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+  h3 { margin:14px 0 6px; font-size:15px; }
   .tw { overflow-x:auto; border:1px solid var(--line); border-radius:10px; }
   table { border-collapse:collapse; width:100%; font-size:13px; font-variant-numeric:tabular-nums; }
   th, td { padding:6px 8px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line); }
-  th { position:sticky; top:0; background:var(--bg); color:var(--mut); font-weight:600; }
-  td:nth-child(4) { text-align:center; }
+  th { background:var(--bg); color:var(--mut); font-weight:600; }
+  td.l, th.l { text-align:left; }
   .sev1{background:#e5393555} .sev2{background:#fb8c0055} .sev3{background:#fdd83555} .sev4{background:#9ccc6555} .sev5{background:#4dd0e155} .sev6{background:#90a4ae33}
-  #sum { margin:6px 0; font-size:13px; }
+  tr.nr td { color:var(--mut); font-style:italic; background:transparent; }
+  tr.e-lento td:last-child { color:#1e88e5; font-weight:600; }
+  tr.e-veloce td:last-child { color:var(--bad); font-weight:600; }
+  tr.e-ok td:last-child { color:#2e7d32; font-weight:600; }
+  #sum, #csum { margin:6px 0; font-size:13px; }
   textarea { width:100%; height:110px; font:12px ui-monospace, monospace; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:8px; margin-top:8px; }
   .warn { font-size:12px; color:var(--mut); margin-top:10px; }
+  .safe { font-size:13px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; margin:8px 0; }
+  /* registrazione */
+  #hud { display:none; text-align:center; }
+  body.rec #hud { display:block; }
+  body.rec #idle { display:none; }
+  #hspeed { font-size:84px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; margin-top:6px; }
+  #hspeed small { font-size:22px; font-weight:500; color:var(--mut); }
+  #hmeta { display:flex; justify-content:space-around; margin:10px 0 14px; color:var(--mut); font-size:14px; font-variant-numeric:tabular-nums; }
+  #hmeta b { display:block; color:var(--fg); font-size:20px; }
+  #stop { width:100%; padding:16px; font-size:18px; }
+  #cd { position:fixed; inset:0; z-index:5000; display:none; align-items:center; justify-content:center; flex-direction:column;
+        background:rgba(0,0,0,.82); color:#fff; text-align:center; }
+  #cd .n { font-size:180px; font-weight:800; line-height:1; }
+  #cd .t { font-size:16px; opacity:.85; margin-top:12px; padding:0 24px; }
 </style>
 </head>
 <body>
+<div id="cd"><div class="n" id="cdn">3</div><div class="t" id="cdt"></div></div>
 <div id="app">
   <div id="map"></div>
   <div id="panel">
-    <div class="row">
-      <button id="locate">📍 Dove sono</button>
-      <button id="go" class="primary" disabled>Calcola</button>
-      <button id="reset">Reset</button>
-    </div>
-    <div id="status">Tocca la mappa: primo punto = partenza, secondo = arrivo.</div>
-    <details>
-      <summary>Parametri (auto)</summary>
-      <div class="row" style="margin-top:8px">
-        <label>Accel. laterale max (m/s²)<input id="aLat" type="number" step="0.1" value="4.0"></label>
-        <label>k minimo<input id="kLow" type="number" step="0.05" value="0.50"></label>
-        <label>k massimo<input id="kHigh" type="number" step="0.05" value="0.75"></label>
+    <div id="idle">
+      <div class="row">
+        <button id="locate">📍 Dove sono</button>
+        <button id="go" class="primary" disabled>Calcola</button>
+        <button id="reset">Reset</button>
       </div>
-      <div class="warn">v = √(k · a · R). Valori iniziali prudenti e da calibrare: sono ipotesi, non dati misurati.</div>
-    </details>
-    <div id="sum"></div>
-    <div class="tw" id="tw" hidden><table id="tbl"></table></div>
-    <div class="row" id="exp" style="margin-top:10px" hidden>
-      <button id="csv">Copia CSV</button>
-      <button id="json">Copia JSON</button>
+      <div id="status">Tocca la mappa: primo punto = partenza, secondo = arrivo.</div>
+      <details>
+        <summary>Parametri (auto)</summary>
+        <div class="row" style="margin-top:8px">
+          <label>Accel. laterale max (m/s²)<input id="aLat" type="number" step="0.1" value="4.0"></label>
+          <label>k minimo<input id="kLow" type="number" step="0.05" value="0.50"></label>
+          <label>k massimo<input id="kHigh" type="number" step="0.05" value="0.75"></label>
+        </div>
+        <div class="warn">v = √(k · a · R). Valori iniziali prudenti e da calibrare: sono ipotesi, non dati misurati.</div>
+      </details>
+      <div id="sum"></div>
+      <div class="tw" id="tw" hidden><table id="tbl"></table></div>
+      <div class="row" id="exp" style="margin-top:10px" hidden>
+        <button id="csv">Copia CSV</button>
+        <button id="json">Copia JSON</button>
+      </div>
+
+      <div id="recbox" hidden>
+        <h3>Registrazione e confronto</h3>
+        <div class="safe">Fissa il telefono al supporto e premi Registra <b>da fermo</b>: dopo 3 secondi di conto alla rovescia inizia la registrazione. Non toccare lo schermo mentre guidi: per fermare, accosta o fallo fare a un passeggero. Guida come guideresti normalmente, nel rispetto di limiti e codice.</div>
+        <div class="row"><button id="rec" class="rec">● Registra</button></div>
+      </div>
+
+      <div id="cmpbox" hidden>
+        <h3>Confronto con la tua guida</h3>
+        <div id="csum"></div>
+        <div class="tw"><table id="ctbl"></table></div>
+        <div class="row" style="margin-top:10px">
+          <button id="ccsv">Copia confronto CSV</button>
+          <button id="tcsv">Copia traccia grezza</button>
+        </div>
+      </div>
+
+      <textarea id="out" hidden readonly></textarea>
+      <div class="warn">Prototipo di analisi della geometria stradale. Le velocità sono stime a scopo di test e non sostituiscono la segnaletica, i limiti di velocità o il tuo giudizio.</div>
     </div>
-    <textarea id="out" hidden readonly></textarea>
-    <div class="warn">Prototipo di analisi della geometria stradale. Le velocità sono stime a scopo di test e non sostituiscono la segnaletica, i limiti di velocità o il tuo giudizio.</div>
+
+    <div id="hud">
+      <div id="hspeed">0 <small>km/h</small></div>
+      <div id="hmeta">
+        <div><b id="htime">0:00</b>tempo</div>
+        <div><b id="hdist">0.0</b>km</div>
+        <div><b id="hacc">–</b>precisione m</div>
+        <div><b id="hn">0</b>punti</div>
+      </div>
+      <div id="hmsg" class="warn" style="margin:0 0 10px"></div>
+      <button id="stop" class="rec">■ Stop</button>
+    </div>
   </div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-// Core: geometria strada -> curve -> range di velocità. Nessuna dipendenza dal DOM.
+// Core v2: geometria strada -> curve -> range di velocità -> confronto con traccia GPS.
+// Nessuna dipendenza dal DOM.
 const R_EARTH = 6371008.8;
 
 function makeProj(lon0, lat0) {
@@ -96,8 +150,7 @@ function resample(xy, ds) {
   return out;
 }
 
-// Curvatura con segno (1/m) col metodo di Menger su tre punti a distanza w campioni.
-// Positivo = curva a sinistra.
+// Curvatura con segno (1/m), metodo di Menger su tre punti a distanza w campioni. Positivo = sinistra.
 function curvature(pts, w) {
   const n = pts.length, k = new Array(n).fill(0);
   for (let i = w; i < n - w; i++) {
@@ -132,72 +185,201 @@ function severity(R) {
   return 6;
 }
 
-// Trova le curve nel profilo di curvatura.
+// Trova le curve; unisce quelle nella stessa direzione a meno di mergeGap metri.
 function detectCurves(kRaw, ds, opt) {
-  const o = Object.assign({ enter: 1 / 200, exit: 1 / 300, minAngleDeg: 12, minLen: 15 }, opt);
+  const o = Object.assign({ enter: 1 / 200, exit: 1 / 300, minAngleDeg: 12, minLen: 15, mergeGap: 50 }, opt);
   const k = movingAvg(kRaw, 5);
-  const curves = [];
+  const found = [];
   let i = 0;
   while (i < k.length) {
     if (Math.abs(k[i]) >= o.enter) {
       const sign = Math.sign(k[i]);
       let s = i, e = i;
       while (e + 1 < k.length && Math.sign(k[e + 1]) === sign && Math.abs(k[e + 1]) >= o.exit) e++;
-      // estendi indietro finché sopra la soglia di uscita
       while (s - 1 >= 0 && Math.sign(k[s - 1]) === sign && Math.abs(k[s - 1]) >= o.exit) s--;
       let kmax = 0, ang = 0;
       for (let j = s; j <= e; j++) { kmax = Math.max(kmax, Math.abs(k[j])); ang += Math.abs(kRaw[j]) * ds; }
-      const len = (e - s + 1) * ds;
-      const angDeg = ang * 180 / Math.PI;
-      if (angDeg >= o.minAngleDeg && len >= o.minLen) {
-        curves.push({ s, e, dir: sign > 0 ? 'S' : 'D', R: 1 / kmax, angDeg, len, startM: s * ds });
-      }
+      const len = (e - s + 1) * ds, angDeg = ang * 180 / Math.PI;
+      if (angDeg >= o.minAngleDeg && len >= o.minLen) found.push({ s, e, dirSign: sign, kmax });
       i = e + 1;
     } else i++;
   }
-  for (let c = 0; c < curves.length; c++) {
-    curves[c].gapNext = c + 1 < curves.length ? (curves[c + 1].s - curves[c].e) * ds : null;
+  const merged = [];
+  for (const c of found) {
+    const p = merged[merged.length - 1];
+    if (p && p.dirSign === c.dirSign && (c.s - p.e) * ds <= o.mergeGap) {
+      p.e = c.e; p.kmax = Math.max(p.kmax, c.kmax); p.merged = true;
+    } else merged.push(Object.assign({}, c));
   }
+  const curves = merged.map((c) => {
+    let ang = 0;
+    for (let j = c.s; j <= c.e; j++) ang += Math.abs(kRaw[j]) * ds;
+    return {
+      s: c.s, e: c.e, dir: c.dirSign > 0 ? 'S' : 'D', R: 1 / c.kmax,
+      angDeg: ang * 180 / Math.PI, len: (c.e - c.s + 1) * ds, startM: c.s * ds, merged: !!c.merged, tipo: 'curva',
+    };
+  });
+  for (let c = 0; c < curves.length; c++)
+    curves[c].gapNext = c + 1 < curves.length ? (curves[c + 1].s - curves[c].e) * ds : null;
   return curves;
 }
 
-// Range di velocità (km/h) per una curva: v = sqrt(k * a_lat * R)
+// Manovre OSRM -> tipo di punto. noRange = non si dà un range di velocità (non è una curva guidata).
+const MANOVRE = {
+  'roundabout': ['rotonda', true], 'rotary': ['rotonda', true], 'roundabout turn': ['rotonda', true],
+  'exit roundabout': ['rotonda', true], 'exit rotary': ['rotonda', true],
+  'turn': ['incrocio', true], 'end of road': ['incrocio', true],
+  'depart': ['partenza/arrivo', true], 'arrive': ['partenza/arrivo', true],
+  'fork': ['svincolo', false], 'merge': ['svincolo', false], 'on ramp': ['svincolo', false], 'off ramp': ['svincolo', false],
+};
+const NO_RANGE = new Set(['rotonda', 'incrocio', 'partenza/arrivo']);
+
+function nearestIdx(pts, x, y) {
+  let bi = 0, bd = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const d = (pts[i][0] - x) ** 2 + (pts[i][1] - y) ** 2;
+    if (d < bd) { bd = d; bi = i; }
+  }
+  return bi;
+}
+
+// steps: [{type, location:[lon,lat]}]. Segna le curve vicine (±40 m) a una manovra.
+function flagManeuvers(curves, pts, proj, steps, margin) {
+  const m = margin == null ? 4 : margin;
+  const prio = { 'rotonda': 3, 'incrocio': 2, 'partenza/arrivo': 1, 'svincolo': 0, 'curva': -1 };
+  for (const st of steps || []) {
+    const kind = MANOVRE[st.type];
+    if (!kind || !st.location) continue;
+    const [x, y] = proj.fwd(st.location[0], st.location[1]);
+    const idx = nearestIdx(pts, x, y);
+    for (const c of curves) {
+      if (idx >= c.s - m && idx <= c.e + m && prio[kind[0]] > prio[c.tipo]) c.tipo = kind[0];
+    }
+  }
+}
+
+// Range di velocità (km/h): v = sqrt(k * a_lat * R)
 function speedRange(R, aLat, kLow, kHigh, cap) {
   const f = (k) => Math.min(cap, 3.6 * Math.sqrt(k * aLat * R));
   return [f(kLow), f(kHigh)];
 }
 const round5 = (v) => Math.round(v / 5) * 5;
 
-function analyze(lonlat, params) {
+function analyze(lonlat, params, steps) {
   const p = Object.assign({ ds: 10, w: 3, aLat: 4.0, kLow: 0.5, kHigh: 0.75, cap: 130 }, params);
   const proj = makeProj(lonlat[0][0], lonlat[0][1]);
   const xy = lonlat.map(([lo, la]) => proj.fwd(lo, la));
   const pts = resample(xy, p.ds);
   const kRaw = curvature(pts, p.w);
   const curves = detectCurves(kRaw, p.ds, p.detect);
+  flagManeuvers(curves, pts, proj, steps);
   const rows = curves.map((c, i) => {
+    const noRange = NO_RANGE.has(c.tipo);
     const [lo, hi] = speedRange(c.R, p.aLat, p.kLow, p.kHigh, p.cap);
     return {
       n: i + 1,
       km: +(c.startM / 1000).toFixed(2),
+      tipo: c.tipo,
       lunghezza_m: Math.round(c.len),
       direzione: c.dir,
       raggio_min_m: Math.round(c.R),
       angolo_gradi: Math.round(c.angDeg),
       gravita: severity(c.R),
-      v_min_kmh: round5(lo),
-      v_max_kmh: round5(hi),
+      v_min_kmh: noRange ? '' : round5(lo),
+      v_max_kmh: noRange ? '' : round5(hi),
       distanza_prossima_m: c.gapNext === null ? '' : Math.round(c.gapNext),
     };
   });
   const latlngs = pts.map(([x, y]) => { const [lo, la] = proj.inv(x, y); return [la, lo]; });
-  return { rows, curves, latlngs, totalM: (pts.length - 1) * p.ds };
+  return { rows, curves, latlngs, pts, proj, params: p, ds: p.ds, totalM: (pts.length - 1) * p.ds };
+}
+
+// ---------- Traccia GPS ----------
+// trace: [{t (ms), lat, lon, v (m/s o null), acc (m)}]. Riempie le velocità mancanti.
+function fillSpeeds(trace) {
+  const out = trace.map((f) => Object.assign({}, f));
+  const proj = out.length ? makeProj(out[0].lon, out[0].lat) : null;
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].v == null || out[i].v < 0 || Number.isNaN(out[i].v)) {
+      if (i === 0) { out[i].v = 0; continue; }
+      const [x1, y1] = proj.fwd(out[i - 1].lon, out[i - 1].lat), [x2, y2] = proj.fwd(out[i].lon, out[i].lat);
+      const dt = (out[i].t - out[i - 1].t) / 1000;
+      out[i].v = dt > 0 ? Math.hypot(x2 - x1, y2 - y1) / dt : 0;
+    }
+  }
+  return out;
+}
+
+// Per ogni fix, l'indice del campione di percorso più vicino (-1 se troppo lontano). Procede solo in avanti.
+function matchTrace(pts, proj, trace, maxDist) {
+  const md = maxDist || 30, idxs = [];
+  let prev = -1, lost = 0;
+  for (const f of trace) {
+    const [x, y] = proj.fwd(f.lon, f.lat);
+    let lo = 0, hi = pts.length - 1;
+    if (prev >= 0) { lo = Math.max(0, prev - 5); hi = Math.min(pts.length - 1, prev + 80); }
+    let bi = -1, bd = Infinity;
+    for (let i = lo; i <= hi; i++) {
+      const d = Math.hypot(pts[i][0] - x, pts[i][1] - y);
+      if (d < bd) { bd = d; bi = i; }
+    }
+    if (bi < 0 || bd > Math.max(md, (f.acc || 0) * 1.5)) {
+      idxs.push(-1);
+      if (++lost > 10) prev = -1;
+    } else { idxs.push(bi); prev = bi; lost = 0; }
+  }
+  return idxs;
+}
+
+function median(a) {
+  if (!a.length) return null;
+  const s = a.slice().sort((x, y) => x - y), m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+function compareTrace(an, traceIn) {
+  const trace = fillSpeeds(traceIn), idxs = matchTrace(an.pts, an.proj, trace);
+  const rows = [];
+  an.curves.forEach((c, i) => {
+    const r = an.rows[i];
+    const inCurve = [], before = [];
+    trace.forEach((f, j) => {
+      const id = idxs[j];
+      if (id < 0) return;
+      if (id >= c.s && id <= c.e) inCurve.push(f.v);
+      else if (id >= c.s - 8 && id < c.s) before.push(f.v);
+    });
+    const vmin = inCurve.length ? Math.min(...inCurve) * 3.6 : null;
+    const vin = before.length ? before.reduce((a, b) => a + b, 0) / before.length * 3.6 : null;
+    const noRange = NO_RANGE.has(c.tipo);
+    let esito = 'n/d';
+    if (noRange) esito = '—';
+    else if (vmin !== null) esito = vmin < r.v_min_kmh ? 'più lento' : vmin > r.v_max_kmh ? 'più veloce' : 'nel range';
+    const aReal = vmin !== null ? (vmin / 3.6) ** 2 / c.R : null;
+    rows.push({
+      n: r.n, tipo: c.tipo, raggio_min_m: r.raggio_min_m, v_min_cons: r.v_min_kmh, v_max_cons: r.v_max_kmh,
+      v_ingresso_kmh: vin === null ? '' : Math.round(vin), v_min_reale_kmh: vmin === null ? '' : Math.round(vmin),
+      n_fix: inCurve.length, a_lat_reale: aReal === null ? '' : +aReal.toFixed(2),
+      k_implicito: aReal === null ? '' : +(aReal / an.params.aLat).toFixed(2), esito,
+    });
+  });
+  const ks = rows.filter((r) => !NO_RANGE.has(r.tipo) && r.n_fix >= 2 && r.raggio_min_m <= 150 && r.k_implicito !== '')
+    .map((r) => r.k_implicito);
+  const cnt = (e) => rows.filter((r) => r.esito === e).length;
+  return {
+    rows,
+    summary: {
+      fix_totali: trace.length, fix_agganciati: idxs.filter((x) => x >= 0).length,
+      nel_range: cnt('nel range'), piu_lenti: cnt('più lento'), piu_veloci: cnt('più veloce'), nd: cnt('n/d'),
+      k_implicito_mediano: median(ks), curve_usate_per_k: ks.length,
+    },
+  };
 }
 
 function toCSV(rows) {
   if (!rows.length) return '';
   const h = Object.keys(rows[0]);
-  return [h.join(','), ...rows.map(r => h.map(k => r[k]).join(','))].join('\n');
+  return [h.join(','), ...rows.map((r) => h.map((k) => r[k]).join(','))].join('\n');
 }
 
 
@@ -207,14 +389,14 @@ function toCSV(rows) {
   const $ = (id) => document.getElementById(id);
   const map = L.map('map', { zoomControl: false }).setView([45.4642, 9.19], 12);
   L.control.zoom({ position: 'topright' }).addTo(map);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '© OpenStreetMap'
-  }).addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
 
   let A = null, B = null, mA = null, mB = null, layer = L.layerGroup().addTo(map), last = null;
   const status = (t) => { $('status').textContent = t; };
+  const rec = { on: false, logging: false, trace: [], watch: null, wake: null, me: null, line: null, t0: 0, dist: 0, prev: null, lastV: null };
 
   function setPoint(latlng) {
+    if (rec.on) return;
     if (A && B) clearAll();
     const mk = (c) => L.circleMarker(latlng, { radius: 9, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1 }).addTo(map);
     if (!A) { A = latlng; mA = mk('#2e7d32'); status('Partenza impostata. Tocca l’arrivo.'); }
@@ -223,7 +405,9 @@ function toCSV(rows) {
   function clearAll() {
     [mA, mB].forEach(m => m && map.removeLayer(m));
     A = B = mA = mB = null; layer.clearLayers(); last = null;
-    $('go').disabled = true; $('tw').hidden = $('exp').hidden = $('out').hidden = true; $('sum').textContent = '';
+    $('go').disabled = true;
+    ['tw', 'exp', 'recbox', 'cmpbox', 'out'].forEach(i => $(i).hidden = true);
+    $('sum').textContent = '';
     status('Tocca la mappa: primo punto = partenza, secondo = arrivo.');
   }
   map.on('click', (e) => setPoint(e.latlng));
@@ -232,12 +416,12 @@ function toCSV(rows) {
     if (!navigator.geolocation) return status('Geolocalizzazione non disponibile.');
     navigator.geolocation.getCurrentPosition(
       (p) => { map.setView([p.coords.latitude, p.coords.longitude], 14); status('Posizione trovata.'); },
-      () => status('Posizione negata: consentila in Impostazioni di Safari.'),
+      (e) => status(e.code === 1 ? 'Posizione negata: consentila nelle impostazioni del sito in Safari.' : 'Posizione non disponibile (codice ' + e.code + '): riprova all’aperto.'),
       { enableHighAccuracy: true, timeout: 10000 });
   };
 
   async function fetchRoute() {
-    const url = `https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson&alternatives=false`;
+    const url = `https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson&steps=true&alternatives=false`;
     const r = await fetch(url);
     if (!r.ok) throw new Error('OSRM ' + r.status);
     const j = await r.json();
@@ -246,40 +430,46 @@ function toCSV(rows) {
   }
 
   const COL = { 1:'#e53935', 2:'#fb8c00', 3:'#fdd835', 4:'#9ccc65', 5:'#4dd0e1', 6:'#90a4ae' };
-  const HEAD = ['n','km','lunghezza_m','direzione','raggio_min_m','angolo_gradi','gravita','v_min_kmh','v_max_kmh','distanza_prossima_m'];
-  const LBL  = ['#','km','lung. m','dir','R min m','angolo °','grav.','v min','v max','al prossimo m'];
+  const HEAD = ['n','km','tipo','lunghezza_m','direzione','raggio_min_m','angolo_gradi','gravita','v_min_kmh','v_max_kmh','distanza_prossima_m'];
+  const LBL  = ['#','km','tipo','lung. m','dir','R min m','angolo °','grav.','v min','v max','al prossimo m'];
+  const CHEAD = ['n','tipo','raggio_min_m','v_min_cons','v_max_cons','v_ingresso_kmh','v_min_reale_kmh','n_fix','a_lat_reale','k_implicito','esito'];
+  const CLBL  = ['#','tipo','R m','cons. min','cons. max','ingresso','reale min','fix','a lat','k','esito'];
+
+  function table(el, head, lbl, rows, cls) {
+    el.innerHTML = '<thead><tr>' + lbl.map((h, i) => `<th class="${head[i] === 'tipo' || head[i] === 'esito' ? 'l' : ''}">${h}</th>`).join('') +
+      '</tr></thead><tbody>' + rows.map(r => `<tr class="${cls(r)}">` +
+      head.map(k => `<td class="${k === 'tipo' || k === 'esito' ? 'l' : ''}">${r[k]}</td>`).join('') + '</tr>').join('') + '</tbody>';
+  }
 
   $('go').onclick = async () => {
     $('go').disabled = true; status('Calcolo del percorso più veloce…');
     try {
       const route = await fetchRoute();
+      const steps = [];
+      route.legs.forEach(l => l.steps.forEach(s => steps.push({ type: s.maneuver.type, location: s.maneuver.location })));
       const params = { aLat: +$('aLat').value, kLow: +$('kLow').value, kHigh: +$('kHigh').value };
-      const res = analyze(route.geometry.coordinates, params);
+      const res = analyze(route.geometry.coordinates, params, steps);
       last = { route, res, params };
       layer.clearLayers();
       L.polyline(res.latlngs, { color: '#1565c0', weight: 4, opacity: .75 }).addTo(layer);
       res.curves.forEach((c, i) => {
-        const sev = res.rows[i].gravita;
-        L.polyline(res.latlngs.slice(c.s, c.e + 1), { color: COL[sev], weight: 8 }).addTo(layer)
-          .bindTooltip(`${i + 1}: ${res.rows[i].direzione} R${res.rows[i].raggio_min_m} m`);
+        const r = res.rows[i];
+        const col = (c.tipo === 'curva' || c.tipo === 'svincolo') ? COL[r.gravita] : '#9e9e9e';
+        L.polyline(res.latlngs.slice(c.s, c.e + 1), { color: col, weight: 8 }).addTo(layer)
+          .bindTooltip(`${i + 1}: ${r.tipo} ${r.direzione} R${r.raggio_min_m} m`);
       });
       map.fitBounds(L.polyline(res.latlngs).getBounds(), { padding: [20, 20] });
-      render(res, route);
-      status('Fatto.');
+      const km = (route.distance / 1000).toFixed(1), min = Math.round(route.duration / 60);
+      $('sum').textContent = `${km} km · ${min} min (stima del server di routing) · ${res.rows.length} punti`;
+      table($('tbl'), HEAD, LBL, res.rows, r => (r.tipo === 'curva' || r.tipo === 'svincolo') ? 'sev' + r.gravita : 'nr');
+      ['tw', 'exp', 'recbox'].forEach(i => $(i).hidden = false);
+      $('cmpbox').hidden = true;
+      status('Fatto. Le righe grigie sono incroci, rotonde o partenza/arrivo: senza range.');
     } catch (e) {
       status('Errore: ' + e.message + '. Il server di routing pubblico può essere lento o occupato: riprova.');
     }
     $('go').disabled = false;
   };
-
-  function render(res, route) {
-    const km = (route.distance / 1000).toFixed(1), min = Math.round(route.duration / 60);
-    $('sum').textContent = `${km} km · ${min} min (stima del server di routing) · ${res.rows.length} curve`;
-    const t = $('tbl');
-    t.innerHTML = '<thead><tr>' + LBL.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>' +
-      res.rows.map(r => `<tr class="sev${r.gravita}">` + HEAD.map(k => `<td>${r[k]}</td>`).join('') + '</tr>').join('') + '</tbody>';
-    $('tw').hidden = $('exp').hidden = false;
-  }
 
   async function copy(text) {
     const ta = $('out'); ta.hidden = false; ta.value = text;
@@ -289,8 +479,112 @@ function toCSV(rows) {
   $('csv').onclick = () => last && copy(toCSV(last.res.rows));
   $('json').onclick = () => last && copy(JSON.stringify({
     km: +(last.route.distance / 1000).toFixed(2), durata_server_min: Math.round(last.route.duration / 60),
-    profilo: 'auto', parametri: last.params, curve: last.res.rows
-  }, null, 1));
+    profilo: 'auto', parametri: last.params, curve: last.res.rows }, null, 1));
+
+  // ---------- registrazione ----------
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  let actx = null;
+  function beep(f, d) {
+    try {
+      if (!actx) return;
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = f; g.gain.value = 0.2; o.connect(g); g.connect(actx.destination);
+      o.start(); o.stop(actx.currentTime + d / 1000);
+    } catch (_) {}
+  }
+  async function takeWake() {
+    try {
+      if (!('wakeLock' in navigator)) return false;
+      rec.wake = await navigator.wakeLock.request('screen');
+      return true;
+    } catch (_) { return false; }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (rec.on && document.visibilityState === 'visible') takeWake();
+  });
+  const fmtT = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+
+  function onFix(pos) {
+    const c = pos.coords;
+    $('hacc').textContent = Math.round(c.accuracy);
+    if (!rec.logging) { rec.lastAcc = c.accuracy; return; }
+    const f = { t: pos.timestamp, lat: c.latitude, lon: c.longitude, v: c.speed, acc: c.accuracy };
+    if (rec.trace.length && rec.trace[rec.trace.length - 1].t === f.t) return;
+    const prev = rec.prev;
+    if (prev) {
+      const dx = (f.lon - prev.lon) * Math.PI / 180 * Math.cos(f.lat * Math.PI / 180) * 6371008.8;
+      const dy = (f.lat - prev.lat) * Math.PI / 180 * 6371008.8;
+      const d = Math.hypot(dx, dy);
+      if (c.accuracy < 30) rec.dist += d;
+      if (f.v == null || f.v < 0) f.v = (f.t > prev.t) ? d / ((f.t - prev.t) / 1000) : 0;
+    } else if (f.v == null || f.v < 0) f.v = 0;
+    rec.prev = f; rec.trace.push(f);
+    rec.lastV = f.v;
+    $('hspeed').firstChild.nodeValue = Math.round(f.v * 3.6) + ' ';
+    $('hn').textContent = rec.trace.length;
+    $('hdist').textContent = (rec.dist / 1000).toFixed(1);
+    const ll = [f.lat, f.lon];
+    if (!rec.me) rec.me = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 2, fillColor: '#1e88e5', fillOpacity: 1 }).addTo(map);
+    else rec.me.setLatLng(ll);
+    if (!rec.line) rec.line = L.polyline([ll], { color: '#ff6f00', weight: 4 }).addTo(map); else rec.line.addLatLng(ll);
+    map.setView(ll, Math.max(map.getZoom(), 15), { animate: false });
+  }
+  function onGeoErr(e) {
+    $('hmsg').textContent = e.code === 1 ? 'Posizione negata.' : 'GPS senza segnale (codice ' + e.code + ').';
+    if (e.code === 1) { abortRec('Posizione negata: consentila nelle impostazioni del sito in Safari.'); }
+  }
+  function abortRec(msg) {
+    rec.on = false; rec.logging = false;
+    if (rec.watch != null) navigator.geolocation.clearWatch(rec.watch);
+    rec.watch = null;
+    if (rec.wake) { try { rec.wake.release(); } catch (_) {} rec.wake = null; }
+    $('cd').style.display = 'none'; document.body.classList.remove('rec'); map.invalidateSize();
+    status(msg);
+  }
+
+  $('rec').onclick = async () => {
+    if (!last || rec.on) return;
+    if (!navigator.geolocation) return status('Geolocalizzazione non disponibile.');
+    rec.on = true; rec.logging = false; rec.trace = []; rec.dist = 0; rec.prev = null; rec.lastAcc = null;
+    if (rec.me) { map.removeLayer(rec.me); rec.me = null; }
+    if (rec.line) { map.removeLayer(rec.line); rec.line = null; }
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (_) { actx = null; }
+    const wake = await takeWake();             // dentro il gesto dell'utente
+    rec.watch = navigator.geolocation.watchPosition(onFix, onGeoErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    $('hspeed').innerHTML = '0 <small>km/h</small>'; $('hn').textContent = '0'; $('hdist').textContent = '0.0'; $('htime').textContent = '0:00'; $('hacc').textContent = '–';
+    $('hmsg').textContent = wake ? 'Schermo tenuto acceso.' : 'Schermo attivo non garantito: imposta Impostazioni → Schermo e luminosità → Blocco automatico → Mai.';
+    const cd = $('cd'); cd.style.display = 'flex';
+    $('cdt').textContent = wake ? 'Il GPS si sta agganciando…' : 'Il GPS si sta agganciando… (schermo attivo non disponibile: disattiva il blocco automatico)';
+    for (let n = 3; n >= 1; n--) {
+      if (!rec.on) return;
+      $('cdn').textContent = n; beep(660, 120); await sleep(1000);
+    }
+    if (!rec.on) return;
+    $('cdn').textContent = 'VIA'; $('cdt').textContent = ''; beep(990, 400);
+    rec.logging = true; rec.t0 = Date.now();
+    document.body.classList.add('rec'); map.invalidateSize();
+    await sleep(700); cd.style.display = 'none';
+    rec.timer = setInterval(() => { if (!rec.on) return clearInterval(rec.timer); $('htime').textContent = fmtT((Date.now() - rec.t0) / 1000); }, 500);
+  };
+
+  $('stop').onclick = () => {
+    if (!rec.on) return;
+    clearInterval(rec.timer);
+    const trace = rec.trace.slice();
+    abortRec('Registrazione fermata: ' + trace.length + ' punti.');
+    if (trace.length < 5) return status('Registrazione troppo corta: nessun confronto.');
+    const cmp = compareTrace(last.res, trace);
+    last.trace = trace; last.cmp = cmp;
+    const s = cmp.summary;
+    $('csum').textContent = `Agganciati ${s.fix_agganciati}/${s.fix_totali} punti · nel range ${s.nel_range} · più lenti ${s.piu_lenti} · più veloci ${s.piu_veloci} · senza dati ${s.nd}` +
+      (s.k_implicito_mediano != null ? ` · k implicito mediano ${s.k_implicito_mediano} (su ${s.curve_usate_per_k} curve)` : '');
+    table($('ctbl'), CHEAD, CLBL, cmp.rows, r => r.esito === 'più lento' ? 'e-lento' : r.esito === 'più veloce' ? 'e-veloce' : r.esito === 'nel range' ? 'e-ok' : 'nr');
+    $('cmpbox').hidden = false;
+    setTimeout(() => $('cmpbox').scrollIntoView({ behavior: 'smooth' }), 100);
+  };
+  $('ccsv').onclick = () => last && last.cmp && copy(toCSV(last.cmp.rows));
+  $('tcsv').onclick = () => last && last.trace && copy('t_ms,lat,lon,v_ms,acc_m\n' +
+    last.trace.map(f => [f.t, f.lat.toFixed(6), f.lon.toFixed(6), (f.v == null ? '' : f.v.toFixed(2)), Math.round(f.acc)].join(',')).join('\n'));
 })();
 </script>
 </body>
