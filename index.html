@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Curve">
-<title>Curve – prototipo v2.5</title>
+<title>Curve – prototipo v2.6</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   :root { color-scheme: light dark; --bg:#fff; --fg:#111; --mut:#666; --line:#ddd; --acc:#0a64d6; --bad:#c62828; }
@@ -57,7 +57,7 @@
 </style>
 </head>
 <body>
-<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v2.5 caricata</pre>
+<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v2.6 caricata</pre>
 <div id="err" style="display:none;position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:7000;padding:12px 14px;border-radius:12px;background:#c62828;color:#fff;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.4)"><span id="errt"></span> <button id="errx" style="margin-left:8px;padding:4px 10px;background:#fff;color:#c62828;border:0">OK</button></div>
 <div id="cd"><div class="n" id="cdn">3</div><div class="t" id="cdt"></div><button id="cdcancel" style="margin-top:28px;background:transparent;color:#fff;border-color:#fff">Annulla</button></div>
 <div id="app">
@@ -69,7 +69,13 @@
         <button id="go" class="primary" disabled>Calcola</button>
         <button id="reset">Reset</button>
       </div>
-      <div id="status">Tocca la mappa: primo punto = partenza, secondo = arrivo.</div>
+      <div class="row">
+        <input id="q" type="search" placeholder="Cerca destinazione (città, via, passo…)" enterkeyhint="search" autocomplete="off" autocapitalize="off"
+               style="flex:1;min-width:0;padding:10px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)">
+        <button id="search">Cerca</button>
+      </div>
+      <div id="res"></div>
+      <div id="status">Premi 📍 per partire da dove sei, poi cerca o tocca la destinazione.</div>
       <details>
         <summary>Parametri (auto)</summary>
         <div class="row" style="margin-top:8px">
@@ -452,31 +458,81 @@ function toCSV(rows) {
   const status = (t) => { $('status').textContent = t; };
   const rec = { on: false, logging: false, trace: [], watch: null, wake: null, me: null, line: null, t0: 0, dist: 0, prev: null, lastV: null };
 
-  function setPoint(latlng) {
+  const mkMarker = (latlng, c) => L.circleMarker(latlng, { radius: 9, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1 }).addTo(map);
+  function resetResults() {              // toglie percorso e tabelle, tiene i punti
+    layer.clearLayers(); last = null;
+    ['tw', 'exp', 'recbox', 'cmpbox', 'bestbox', 'out'].forEach(i => $(i).hidden = true);
+    $('sum').textContent = '';
+  }
+  function refreshReady() {
+    $('go').disabled = !(A && B);
+    if (A && B) status('Pronto. Premi Calcola.');
+    else if (A) status('Partenza impostata. Cerca o tocca la destinazione.');
+    else if (B) status('Destinazione impostata. Premi 📍 per partire dalla tua posizione, o tocca la partenza.');
+  }
+  function setA(latlng) { if (rec.on) return; resetResults(); if (mA) map.removeLayer(mA); A = latlng; mA = mkMarker(latlng, '#2e7d32'); refreshReady(); }
+  function setB(latlng) { if (rec.on) return; resetResults(); if (mB) map.removeLayer(mB); B = latlng; mB = mkMarker(latlng, '#c62828'); refreshReady(); }
+  function setPoint(latlng) {            // tocco sulla mappa: prima la partenza, poi l'arrivo
     if (rec.on) return;
     if (A && B && last) return status('Premi Reset per ricominciare con altri punti.');
-    if (A && B) clearAll();
-    const mk = (c) => L.circleMarker(latlng, { radius: 9, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1 }).addTo(map);
-    if (!A) { A = latlng; mA = mk('#2e7d32'); status('Partenza impostata. Tocca l’arrivo.'); }
-    else { B = latlng; mB = mk('#c62828'); status('Pronto. Premi Calcola.'); $('go').disabled = false; }
+    if (!A) setA(latlng); else setB(latlng);
   }
   function clearAll() {
     [mA, mB].forEach(m => m && map.removeLayer(m));
-    A = B = mA = mB = null; layer.clearLayers(); last = null;
+    A = B = mA = mB = null; resetResults(); $('res').innerHTML = '';
     $('go').disabled = true;
-    ['tw', 'exp', 'recbox', 'cmpbox', 'bestbox', 'out'].forEach(i => $(i).hidden = true);
-    $('sum').textContent = '';
-    status('Tocca la mappa: primo punto = partenza, secondo = arrivo.');
+    status('Premi 📍 per partire da dove sei, poi cerca o tocca la destinazione.');
   }
   map.on('click', (e) => setPoint(e.latlng));
   $('reset').onclick = clearAll;
   $('locate').onclick = () => {
     if (!navigator.geolocation) return status('Geolocalizzazione non disponibile.');
+    status('Cerco la tua posizione…');
     navigator.geolocation.getCurrentPosition(
-      (p) => { map.setView([p.coords.latitude, p.coords.longitude], 14); status('Posizione trovata.'); },
-      (e) => status(e.code === 1 ? 'Posizione negata: consentila nelle impostazioni del sito in Safari.' : 'Posizione non disponibile (codice ' + e.code + '): riprova all’aperto.'),
+      (p) => {
+        const ll = { lat: p.coords.latitude, lng: p.coords.longitude }, acc = Math.round(p.coords.accuracy);
+        setA(ll); map.setView([ll.lat, ll.lng], 14);
+        if (acc > 100) status('Partenza impostata sulla tua posizione, ma la precisione è scarsa (±' + acc + ' m). Prova all’aperto.');
+      },
+      (e) => status(e.code === 1 ? 'Posizione negata: consentila nelle impostazioni del sito in Safari, poi ricarica.' : 'Posizione non disponibile (codice ' + e.code + '): riprova all’aperto.'),
       { enableHighAccuracy: true, timeout: 10000 });
   };
+
+  // ---------- ricerca destinazione (Nominatim / OpenStreetMap) ----------
+  async function geocode(q) {
+    let vb = '';
+    try { const b = map.getBounds(); vb = '&viewbox=' + [b.getWest(), b.getNorth(), b.getEast(), b.getSouth()].join(','); } catch (_) {}
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=it&q=' + encodeURIComponent(q) + vb;
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const r = await fetch(url, { signal: ctl.signal });
+      if (!r.ok) throw new Error('ricerca ' + r.status);
+      return await r.json();
+    } catch (e) { throw new Error(e.name === 'AbortError' ? 'la ricerca non risponde (15 s)' : e.message); }
+    finally { clearTimeout(to); }
+  }
+  async function doSearch() {
+    const q = $('q').value.trim();
+    if (q.length < 3) return status('Scrivi almeno 3 caratteri.');
+    $('search').disabled = true; $('res').innerHTML = ''; status('Cerco “' + q + '”…');
+    try {
+      const list = await geocode(q);
+      if (!list.length) { status('Nessun risultato per “' + q + '”. Prova con città e via, oppure tocca la mappa.'); }
+      else {
+        status('Scegli la destinazione:');
+        list.forEach((r) => {
+          const b = document.createElement('button');
+          b.style.cssText = 'display:block;width:100%;text-align:left;margin-bottom:6px;font-size:14px';
+          b.textContent = r.display_name.length > 90 ? r.display_name.slice(0, 88) + '…' : r.display_name;
+          b.onclick = () => { setB({ lat: +r.lat, lng: +r.lon }); map.setView([+r.lat, +r.lon], 14); $('res').innerHTML = ''; };
+          $('res').appendChild(b);
+        });
+      }
+    } catch (e) { status('Errore nella ricerca: ' + e.message + '. Riprova o tocca la mappa.'); }
+    $('search').disabled = false;
+  }
+  $('search').onclick = doSearch;
+  $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } });
 
   async function fetchRoute() {
     const url = `https://router.project-osrm.org/route/v1/driving/${A.lng},${A.lat};${B.lng},${B.lat}?overview=full&geometries=geojson&steps=true&alternatives=false`;
