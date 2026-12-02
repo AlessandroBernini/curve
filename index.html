@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Curve">
-<title>Curve – prototipo v2.4</title>
+<title>Curve – prototipo v2.5</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   :root { color-scheme: light dark; --bg:#fff; --fg:#111; --mut:#666; --line:#ddd; --acc:#0a64d6; --bad:#c62828; }
@@ -57,7 +57,7 @@
 </style>
 </head>
 <body>
-<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v2.4 caricata</pre>
+<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v2.5 caricata</pre>
 <div id="err" style="display:none;position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:7000;padding:12px 14px;border-radius:12px;background:#c62828;color:#fff;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.4)"><span id="errt"></span> <button id="errx" style="margin-left:8px;padding:4px 10px;background:#fff;color:#c62828;border:0">OK</button></div>
 <div id="cd"><div class="n" id="cdn">3</div><div class="t" id="cdt"></div><button id="cdcancel" style="margin-top:28px;background:transparent;color:#fff;border-color:#fff">Annulla</button></div>
 <div id="app">
@@ -99,6 +99,16 @@
         <div class="row" style="margin-top:10px">
           <button id="ccsv">Copia confronto CSV</button>
           <button id="tcsv">Copia traccia grezza</button>
+        </div>
+      </div>
+
+      <div id="bestbox" hidden>
+        <h3>Miglior passaggio per curva</h3>
+        <div id="bsum"></div>
+        <div class="tw"><table id="btbl"></table></div>
+        <div class="row" style="margin-top:10px">
+          <button id="bcsv">Copia migliori CSV</button>
+          <button id="bclr">Cancella passaggi</button>
         </div>
       </div>
 
@@ -376,11 +386,12 @@ function compareTrace(an, traceIn) {
     let esito = 'n/d';
     if (noRange) esito = '—';
     else if (vmin !== null) esito = vmin < c.lo ? 'più lento' : vmin > c.hi ? 'più veloce' : 'nel range';
-    const aReal = vmin !== null ? (vmin / 3.6) ** 2 / c.R : null;
+    const aReal = (vmin !== null && !noRange) ? (vmin / 3.6) ** 2 / c.R : null;
+    const rall = (vmin !== null && vin !== null && vin > 0) ? Math.round((1 - vmin / vin) * 100) : '';
     rows.push({
       n: r.n, tipo: c.tipo, raggio_min_m: r.raggio_min_m, v_min_cons: r.v_min_kmh, v_max_cons: r.v_max_kmh,
       v_ingresso_kmh: vin === null ? '' : Math.round(vin), v_min_reale_kmh: vmin === null ? '' : Math.round(vmin),
-      n_fix: inCurve.length, a_lat_reale: aReal === null ? '' : +aReal.toFixed(2),
+      n_fix: inCurve.length, rallent_pct: rall, a_lat_reale: aReal === null ? '' : +aReal.toFixed(2),
       k_implicito: aReal === null ? '' : +(aReal / an.params.aLat).toFixed(2), esito,
     });
   });
@@ -395,6 +406,31 @@ function compareTrace(an, traceIn) {
       k_implicito_mediano: median(ks), curve_usate_per_k: ks.length,
     },
   };
+}
+
+// passes: [{n: numero curve, rows: [{v: v_min reale km/h, f: n punti}]}] salvati su passaggi diversi della stessa strada.
+// Per ogni curva si tiene il passaggio più veloce: il traffico peggiora solo alcuni passaggi.
+function bestOfPasses(an, passes) {
+  const ok = passes.filter((p) => p.n === an.curves.length);
+  const rows = an.curves.map((c, i) => {
+    const r = an.rows[i], noRange = NO_RANGE.has(c.tipo);
+    let best = null, cnt = 0;
+    for (const p of ok) {
+      const q = p.rows[i];
+      if (!q || q.v === '' || q.v == null || q.f < 2 || q.v < 10) continue;
+      cnt++; if (best === null || q.v > best) best = q.v;
+    }
+    const a = best === null ? null : (best / 3.6) ** 2 / c.R;
+    let esito = 'n/d';
+    if (noRange) esito = '—'; else if (best !== null) esito = best < c.lo ? 'più lento' : best > c.hi ? 'più veloce' : 'nel range';
+    return {
+      n: r.n, tipo: c.tipo, raggio_min_m: r.raggio_min_m, v_min_cons: r.v_min_kmh, v_max_cons: r.v_max_kmh,
+      v_migliore_kmh: best === null ? '' : best, passaggi: cnt,
+      a_lat: (a === null || noRange) ? '' : +a.toFixed(2), k_implicito: (a === null || noRange) ? '' : +(a / an.params.aLat).toFixed(2), esito,
+    };
+  });
+  const ks = rows.filter((r) => r.k_implicito !== '' && r.raggio_min_m <= 150).map((r) => r.k_implicito);
+  return { rows, passes: ok.length, scartati: passes.length - ok.length, k_mediano: median(ks), curve_usate: ks.length };
 }
 
 function toCSV(rows) {
@@ -428,7 +464,7 @@ function toCSV(rows) {
     [mA, mB].forEach(m => m && map.removeLayer(m));
     A = B = mA = mB = null; layer.clearLayers(); last = null;
     $('go').disabled = true;
-    ['tw', 'exp', 'recbox', 'cmpbox', 'out'].forEach(i => $(i).hidden = true);
+    ['tw', 'exp', 'recbox', 'cmpbox', 'bestbox', 'out'].forEach(i => $(i).hidden = true);
     $('sum').textContent = '';
     status('Tocca la mappa: primo punto = partenza, secondo = arrivo.');
   }
@@ -458,8 +494,10 @@ function toCSV(rows) {
   const COL = { 1:'#e53935', 2:'#fb8c00', 3:'#fdd835', 4:'#9ccc65', 5:'#4dd0e1', 6:'#90a4ae' };
   const HEAD = ['n','km','tipo','direzione','raggio_min_m','v_min_kmh','v_max_kmh','lunghezza_m','angolo_gradi','gravita','distanza_prossima_m'];
   const LBL  = ['#','km','tipo','dir','R m','v min','v max','lung. m','angolo °','grav.','al prossimo m'];
-  const CHEAD = ['n','tipo','raggio_min_m','v_min_cons','v_max_cons','v_min_reale_kmh','esito','v_ingresso_kmh','n_fix','a_lat_reale','k_implicito'];
-  const CLBL  = ['#','tipo','R m','cons. min','cons. max','reale min','esito','ingresso','fix','a lat','k'];
+  const CHEAD = ['n','tipo','raggio_min_m','v_min_cons','v_max_cons','v_min_reale_kmh','esito','v_ingresso_kmh','rallent_pct','n_fix','a_lat_reale','k_implicito'];
+  const BHEAD = ['n','tipo','raggio_min_m','v_min_cons','v_max_cons','v_migliore_kmh','esito','passaggi','a_lat','k_implicito'];
+  const BLBL  = ['#','tipo','R m','cons. min','cons. max','migliore','esito','passaggi','a lat','k'];
+  const CLBL  = ['#','tipo','R m','cons. min','cons. max','reale min','esito','ingresso','rall. %','fix','a lat','k'];
 
   function table(el, head, lbl, rows, cls) {
     el.innerHTML = '<thead><tr>' + lbl.map((h, i) => `<th class="${head[i] === 'tipo' || head[i] === 'esito' ? 'l' : ''}">${h}</th>`).join('') +
@@ -492,12 +530,39 @@ function toCSV(rows) {
       table($('tbl'), HEAD, LBL, res.rows, r => (r.tipo === 'curva' || r.tipo === 'svincolo') ? 'sev' + r.gravita : 'nr');
       ['tw', 'exp', 'recbox'].forEach(i => $(i).hidden = false);
       $('cmpbox').hidden = true;
+      renderBest();
       status('Fatto. Le righe grigie sono incroci, rotonde o partenza/arrivo: senza range.');
     } catch (e) {
       status('Errore: ' + e.message + '. Il server di routing pubblico può essere lento o occupato: riprova.');
     }
     $('go').disabled = false;
   };
+
+  // ---------- passaggi salvati (solo su questo telefono) ----------
+  function passKey() {
+    const g = last.route.geometry.coordinates, a = g[0], z = g[g.length - 1];
+    return 'passaggi|' + a[0].toFixed(4) + ',' + a[1].toFixed(4) + '|' + z[0].toFixed(4) + ',' + z[1].toFixed(4) + '|' + Math.round(last.route.distance / 10);
+  }
+  function loadPasses() { try { return JSON.parse(localStorage.getItem(passKey()) || '[]'); } catch (_) { return []; } }
+  function savePass(rows) {
+    try {
+      const arr = loadPasses();
+      arr.push({ t: Date.now(), n: rows.length, rows: rows.map(r => ({ v: r.v_min_reale_kmh, f: r.n_fix })) });
+      localStorage.setItem(passKey(), JSON.stringify(arr.slice(-10)));
+    } catch (e) { dbg('salvataggio passaggi non riuscito: ' + e.message); }
+  }
+  function renderBest() {
+    const box = $('bestbox'); if (!last) return;
+    const passes = loadPasses();
+    if (!passes.length) { box.hidden = true; return; }
+    const b = bestOfPasses(last.res, passes); last.best = b;
+    $('bsum').textContent = `${b.passes} passaggi salvati su questa strada` + (b.scartati ? ` (${b.scartati} scartati: percorso diverso)` : '') +
+      (b.k_mediano != null ? ` · k implicito mediano dei migliori ${b.k_mediano} (su ${b.curve_usate} curve)` : '');
+    table($('btbl'), BHEAD, BLBL, b.rows, r => r.esito === 'più lento' ? 'e-lento' : r.esito === 'più veloce' ? 'e-veloce' : r.esito === 'nel range' ? 'e-ok' : 'nr');
+    box.hidden = false;
+  }
+  $('bcsv').onclick = () => last && last.best && copy(toCSV(last.best.rows));
+  $('bclr').onclick = () => { try { localStorage.removeItem(passKey()); } catch (_) {} $('bestbox').hidden = true; status('Passaggi salvati cancellati.'); };
 
   async function copy(text) {
     const ta = $('out'); ta.hidden = false; ta.value = text;
@@ -639,6 +704,7 @@ function toCSV(rows) {
         (s.k_implicito_mediano != null ? ` · k implicito mediano ${s.k_implicito_mediano} (su ${s.curve_usate_per_k} curve)` : '');
       table($('ctbl'), CHEAD, CLBL, cmp.rows, r => r.esito === 'più lento' ? 'e-lento' : r.esito === 'più veloce' ? 'e-veloce' : r.esito === 'nel range' ? 'e-ok' : 'nr');
       $('cmpbox').hidden = false;
+      if (s.fix_agganciati > 0) { savePass(cmp.rows); renderBest(); }
       if (s.fix_agganciati === 0) showErr('Nessun punto della traccia è sulla strada calcolata: hai registrato un altro percorso? Controlla che partenza e arrivo coincidano con dove guidi.');
       else status('Confronto pronto: scorri in basso fino a "Confronto con la tua guida".');
     } catch (e) {
