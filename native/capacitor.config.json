@@ -3,5 +3,6 @@
   "appName": "Curve",
   "webDir": "www",
   "backgroundColor": "#06100f",
-  "ios": { "contentInset": "never" }
+  "ios": { "contentInset": "never" },
+  "plugins": { "CapacitorHttp": { "enabled": true } }
 }

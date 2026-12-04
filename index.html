@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Curve">
-<title>Curve – prototipo v3.1</title>
+<title>Curve – prototipo v3.2</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
@@ -74,7 +74,7 @@
 </style>
 </head>
 <body>
-<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v3.1 caricata</pre>
+<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v3.2 caricata</pre>
 <div id="err" style="display:none;position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:7000;padding:12px 14px;border-radius:12px;background:#c62828;color:#fff;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.4)"><span id="errt"></span> <button id="errx" style="margin-left:8px;padding:4px 10px;background:#fff;color:#c62828;border:0">OK</button></div>
 <div id="recbar"><button id="rec" class="rec" style="width:100%">● REGISTRA PERCORSO</button></div>
 <div id="cd"><div class="n" id="cdn">3</div><div class="t" id="cdt"></div><button id="cdcancel" style="margin-top:28px;background:transparent;color:#fff;border-color:#fff">Annulla</button></div>
@@ -509,7 +509,22 @@ function toCSV(rows) {
   }
   map.on('click', (e) => setPoint(e.latlng));
   $('reset').onclick = clearAll; $('nuovo').onclick = () => { clearAll(); $('nuovo').hidden = true; };
+  function locateNative() {              // app nativa: il plugin chiede lui i permessi di posizione
+    status('Cerco la tua posizione…');
+    let done = false, wid = null;
+    const fin = () => { done = true; if (wid != null) { BG.removeWatcher({ id: wid }); wid = null; } clearTimeout(to); };
+    const to = setTimeout(() => { if (!done) { fin(); status('Posizione non disponibile: riprova all’aperto.'); } }, 20000);
+    BG.addWatcher({ requestPermissions: true, stale: false, distanceFilter: 0 }, (l, err) => {
+      if (done) return;
+      if (err) { fin(); return status(err.code === 'NOT_AUTHORIZED' ? 'Posizione negata: consentila nelle impostazioni dell’app.' : 'Posizione non disponibile: ' + (err.message || err.code)); }
+      if (!l) return;
+      fin(); const ll = { lat: l.latitude, lng: l.longitude }; setA(ll); map.setView([ll.lat, ll.lng], 14);
+      if (l.accuracy > 100) status('Partenza impostata, ma la precisione è scarsa (±' + Math.round(l.accuracy) + ' m). Prova all’aperto.');
+    }).then((id) => { if (done) BG.removeWatcher({ id }); else wid = id; })
+      .catch((e) => { fin(); status('GPS nativo non disponibile: ' + e.message); });
+  }
   $('locate').onclick = () => {
+    if (BG) return locateNative();
     if (!navigator.geolocation) return status('Geolocalizzazione non disponibile.');
     status('Cerco la tua posizione…');
     navigator.geolocation.getCurrentPosition(
@@ -541,7 +556,7 @@ function toCSV(rows) {
     const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=40&accept-language=it&q=' + encodeURIComponent(q) + vb;
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
     try {
-      const r = await fetch(url, { signal: ctl.signal });
+      const r = await fetch(url, { signal: ctl.signal, headers: BG ? { 'User-Agent': 'CurveApp/3.2 (prototipo; github.com/AlessandroBernini/curve)' } : {} });
       if (!r.ok) throw new Error('ricerca ' + r.status);
       return await r.json();
     } catch (e) { throw new Error(e.name === 'AbortError' ? 'la ricerca non risponde (15 s)' : e.message); }
