@@ -5,14 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Curve">
-<title>Curve – prototipo v3.6</title>
+<title>Curve – prototipo v3.7</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
   :root { color-scheme: dark; --bg:#06100f; --card:#0e1c1b; --card2:#1b3331; --fg:#e8fffb; --mut:#8fb3ae; --line:#1f3a38; --acc:#2dd4bf; --ok:#a3e635; --bad:#fb7185; --warn:#fbbf24;
           --s1:#ef4444; --s2:#fb923c; --s3:#facc15; --s4:#a3e635; --s5:#4ade80; --s6:#22c55e;
           --disp:'Barlow Condensed','Arial Narrow',system-ui,sans-serif; --mono:'JetBrains Mono',ui-monospace,monospace; }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:15px/1.4 -apple-system, system-ui, sans-serif; }
   #app { display:flex; flex-direction:column; height:100%; padding-top:env(safe-area-inset-top); }
   #map { flex:0 0 34%; min-height:170px; border-bottom:1px solid var(--line); }
@@ -82,9 +83,14 @@
 </style>
 </head>
 <body>
-<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v3.6 caricata</pre>
+<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap;max-height:5.4em;overflow:hidden">v3.7 caricata</pre>
 <script>
-window.addEventListener('error',function(e){var d=document.getElementById('dbg');if(!d)return;var t=e.target&&(e.target.src||e.target.href);d.textContent=(t?'NON CARICATO: '+t:'ERRORE JS: '+e.message+' @'+(e.lineno||''))+'\n'+d.textContent;},true);
+window.__tiles=0;
+window.addEventListener('error',function(e){var d=document.getElementById('dbg');if(!d)return;var t=e.target&&(e.target.src||e.target.href);
+  if(t&&/tile\.openstreetmap/.test(t)){window.__tiles++;return;}           // i tasselli mancanti si contano, non riempiono la barra
+  if(t&&/fonts\.(googleapis|gstatic)/.test(t))return;                        // senza font si usa quello di sistema
+  d.textContent=((t?'NON CARICATO: '+t:'ERRORE JS: '+e.message+' @'+(e.lineno||''))+'\n'+d.textContent).split('\n').slice(0,4).join('\n');},true);
+document.addEventListener('DOMContentLoaded',function(){var d=document.getElementById('dbg');if(d&&!window.__curveOk)d.textContent='AVVIO NON RIUSCITO: i comandi non sono collegati'+(typeof L==='undefined'?' (Leaflet non caricato)':'')+'\n'+d.textContent;});
 </script>
 <div id="err" style="display:none;position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:7000;padding:12px 14px;border-radius:12px;background:#c62828;color:#fff;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.4)"><span id="errt"></span> <button id="errx" style="margin-left:8px;padding:4px 10px;background:#fff;color:#c62828;border:0">OK</button></div>
 <div id="recbar"><button id="rec" class="rec" style="width:100%">● REGISTRA PERCORSO</button></div>
@@ -493,7 +499,15 @@ function toCSV(rows) {
   let A = null, B = null, mA = null, mB = null, layer = L.layerGroup().addTo(map), last = null;
   const setStep = (i) => { document.querySelectorAll('#steps div').forEach((d, j) => { d.className = j === i ? 'on' : j < i ? 'done' : ''; }); document.body.classList.toggle('has', i >= 1); try { map.invalidateSize(); } catch (_) {} };
   const status = (t) => { $('status').textContent = t; };
-  const BG = (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) ? Capacitor.registerPlugin('BackgroundGeolocation') : null;
+  // app nativa: registerPlugin viene da capacitor.js (@capacitor/core), che prepare.sh copia in www/; se manca si usa il GPS del browser
+  const BG = (() => {
+    try {
+      const C = window.Capacitor;
+      if (!C || !C.isNativePlatform || !C.isNativePlatform()) return null;
+      if (typeof C.registerPlugin !== 'function') { setTimeout(() => dbg('capacitor.js assente: uso il GPS del browser'), 0); return null; }
+      return C.registerPlugin('BackgroundGeolocation');
+    } catch (e) { setTimeout(() => dbg('plugin GPS non disponibile: ' + e.message), 0); return null; }
+  })();
   const rec = { on: false, logging: false, trace: [], watch: null, wake: null, me: null, line: null, t0: 0, dist: 0, prev: null, lastV: null };
 
   const mkMarker = (latlng, c) => L.circleMarker(latlng, { radius: 9, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1 }).addTo(map);
@@ -859,7 +873,7 @@ function toCSV(rows) {
     dbg('tocco su Registra');
     if (!last) return showErr('Prima calcola un percorso (tasto Calcola).');
     if (rec.on) return dbg('registrazione già attiva');
-    if (!navigator.geolocation) return showErr('Geolocalizzazione non disponibile in questo browser.');
+    if (!BG && !navigator.geolocation) return showErr('Geolocalizzazione non disponibile in questo browser.');
     startRec().catch((e) => abortRec('Errore all’avvio: ' + e.message, true));
   };
 
@@ -895,6 +909,9 @@ function toCSV(rows) {
   $('ccsv').onclick = () => last && last.cmp && copy(toCSV(last.cmp.rows));
   $('tcsv').onclick = () => last && last.trace && copy('t_ms,lat,lon,v_ms,acc_m\n' +
     last.trace.map(f => [f.t, f.lat.toFixed(6), f.lon.toFixed(6), (f.v == null ? '' : f.v.toFixed(2)), Math.round(f.acc)].join(',')).join('\n'));
+  window.__curveOk = true;
+  dbg('pronta' + (BG ? ' (app nativa)' : ' (browser)'));
+  setTimeout(() => { if (window.__tiles) dbg('mappa: ' + window.__tiles + ' tasselli non caricati (rete o server OSM)'); }, 6000);
 })();
 </script>
 </body>
