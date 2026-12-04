@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Curve">
-<title>Curve – prototipo v3.4</title>
+<title>Curve – prototipo v3.5</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
@@ -22,7 +22,8 @@
   #north { position:absolute; top:10px; left:10px; z-index:800; font:700 13px var(--mono); color:var(--acc); border:1px solid var(--line); background:rgba(6,16,15,.8); border-radius:10px; padding:4px 8px; display:none; pointer-events:none; }
   #map.sch #north { display:block; }
   .cn { font:700 11px/16px var(--mono); text-align:center; width:18px; height:18px; border-radius:50%; color:#06100f; border:1px solid #06100f; }
-  body.rec #map { flex:0 0 0; min-height:0; height:0; overflow:hidden; border:0; }
+  body.rec #map { flex:0 0 30%; min-height:130px; }
+  .cur { width:22px; height:22px; border-radius:50%; background:#fff; border:4px solid var(--acc); box-shadow:0 0 0 6px rgba(45,212,191,.35); }
   .leaflet-tile-pane { filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5); }
   #panel { flex:1; overflow:auto; padding:0 14px 150px; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
@@ -60,14 +61,17 @@
   #kbig { display:flex; align-items:center; gap:16px; padding:14px 16px; border-radius:16px; background:var(--card); border:1px solid var(--line); margin:6px 0 8px; }
   #kbig b { font:700 52px/1 var(--disp); color:var(--acc); } #kbig span { font:400 11px/1.4 var(--mono); color:var(--mut); }
   /* registrazione */
-  #hud { display:none; flex-direction:column; min-height:calc(100dvh - env(safe-area-inset-top) - 80px); }
+  #hud { display:none; flex-direction:column; }
+  body.rec #panel { padding-bottom:84px; } #hmsg { font-size:11px; }
   body.rec #hud { display:flex; }
   body.rec #idle, body.rec #steps { display:none; }
-  #hspeed { font:700 190px/.9 var(--disp); text-align:center; font-variant-numeric:tabular-nums; margin-top:8vh; }
+  #hspeed { font:700 100px/.9 var(--disp); text-align:center; font-variant-numeric:tabular-nums; margin-top:10px; }
+  #hnext { margin:12px 0 0; padding:12px 14px; border-radius:14px; background:var(--card); border:2px solid var(--c,var(--line)); display:flex; align-items:center; gap:12px; }
+  #hnext .a { font:700 38px/1 var(--disp); } #hnext .b { font:400 12px/1.4 var(--mono); color:var(--mut); flex:1; } #hnext .d { font:700 30px/1 var(--disp); color:var(--c,var(--fg)); text-align:right; }
   #hspeed small { display:block; font:400 14px var(--mono); letter-spacing:.2em; color:var(--mut); margin-top:6px; }
-  #hmeta { display:flex; gap:8px; margin:auto 0 12px; }
-  #hmeta div { flex:1; padding:10px 4px; border-radius:12px; background:var(--card); border:1px solid var(--line); text-align:center; font:400 10px var(--mono); color:var(--mut); }
-  #hmeta b { display:block; color:var(--fg); font:700 26px/1.1 var(--disp); }
+  #hmeta { display:flex; gap:8px; margin:12px 0; }
+  #hmeta div { flex:1; padding:6px 4px; border-radius:12px; background:var(--card); border:1px solid var(--line); text-align:center; font:400 10px var(--mono); color:var(--mut); }
+  #hmeta b { display:block; color:var(--fg); font:700 22px/1.1 var(--disp); }
   #stop { width:100%; }
   #recbar { position:fixed; left:0; right:0; bottom:50px; z-index:900; padding:10px 14px 6px; background:linear-gradient(transparent,var(--bg) 35%); display:none; }
   body.has:not(.rec) #recbar { display:block; }
@@ -78,7 +82,7 @@
 </style>
 </head>
 <body>
-<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v3.4 caricata</pre>
+<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v3.5 caricata</pre>
 <div id="err" style="display:none;position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:7000;padding:12px 14px;border-radius:12px;background:#c62828;color:#fff;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.4)"><span id="errt"></span> <button id="errx" style="margin-left:8px;padding:4px 10px;background:#fff;color:#c62828;border:0">OK</button></div>
 <div id="recbar"><button id="rec" class="rec" style="width:100%">● REGISTRA PERCORSO</button></div>
 <div id="cd"><div class="n" id="cdn">3</div><div class="t" id="cdt"></div><button id="cdcancel" style="margin-top:28px;background:transparent;color:#fff;border-color:#fff">Annulla</button></div>
@@ -150,6 +154,7 @@
 
     <div id="hud">
       <div id="hspeed">0<small>KM/H</small></div>
+      <div id="hnext"><div class="a">–</div><div class="b">in attesa del GPS</div></div>
       <div id="hmeta">
         <div><b id="htime">0:00</b>TEMPO</div>
         <div><b id="hdist">0.0</b>KM</div>
@@ -771,10 +776,29 @@ function toCSV(rows) {
     $('hn').textContent = rec.trace.length;
     $('hdist').textContent = (rec.dist / 1000).toFixed(1);
     const ll = [f.lat, f.lon];
-    if (!rec.me) rec.me = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 2, fillColor: '#1e88e5', fillOpacity: 1 }).addTo(map);
+    if (!rec.me) rec.me = (L.divIcon && L.marker) ? L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="cur"></div>', iconSize: [22, 22] }), interactive: false, zIndexOffset: 1000 }).addTo(map) : L.circleMarker(ll, { radius: 8, color: '#fff', weight: 2, fillColor: '#2dd4bf', fillOpacity: 1 }).addTo(map);
     else rec.me.setLatLng(ll);
     if (!rec.line) rec.line = L.polyline([ll], { color: '#fbbf24', weight: 4 }).addTo(map); else rec.line.addLatLng(ll);
-    map.setView(ll, Math.max(map.getZoom(), 15), { animate: false });
+    map.setView(ll, Math.max(map.getZoom(), 16), { animate: false });
+    try { nextCurve(f.lat, f.lon); } catch (e) { dbg('prossima curva: ' + e.message); }
+  }
+  // posizione sul percorso calcolato e prossima curva (ricerca solo in avanti, come il confronto)
+  function nextCurve(lat, lng) {
+    const el = $('hnext'); if (!last || !last.res) return;
+    const P = last.res.latlngs, n = P.length, cl = Math.cos(lat * Math.PI / 180);
+    let best = -1, bd = 1e18;
+    const lim = Math.min(n - 1, rec.idx + (rec.lost ? 800 : 150));
+    for (let i = rec.idx; i <= lim; i++) { const dx = (P[i][1] - lng) * cl, dy = P[i][0] - lat, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
+    if (best < 0 || Math.sqrt(bd) * 111320 > 80) { rec.lost = true; el.style.setProperty('--c', 'var(--warn)'); el.innerHTML = '<div class="a">!</div><div class="b">Fuori dal percorso calcolato</div>'; return; }
+    rec.lost = false; rec.idx = best;
+    const cs = last.res.curves, ds = last.res.ds;
+    const i = cs.findIndex((c) => c.e >= best);
+    if (i < 0) { el.style.setProperty('--c', 'var(--ok)'); el.innerHTML = '<div class="a">⚑</div><div class="b">Arrivo vicino</div><div class="d">' + Math.round((n - 1 - best) * ds) + ' m</div>'; return; }
+    const c = cs[i], r = last.res.rows[i], inside = c.s <= best, dist = Math.max(0, Math.round((c.s - best) * ds));
+    const nr = !(r.tipo === 'curva' || r.tipo === 'svincolo');
+    el.style.setProperty('--c', nr ? 'var(--line)' : COL[r.gravita]);
+    el.innerHTML = '<div class="a">' + (nr ? '○' : (r.direzione === 'S' ? '↰' : '↱')) + '</div><div class="b">' + (inside ? 'IN CURVA' : 'PROSSIMA') + ' #' + r.n + ' · ' + (TIPO[r.tipo] || r.tipo) +
+      (nr ? '' : '<br>R ' + r.raggio_min_m + ' m · <b style="color:var(--fg);font-size:16px">' + r.v_min_kmh + '–' + r.v_max_kmh + ' km/h</b>') + '</div><div class="d">' + (inside ? '●' : dist + ' m') + '</div>';
   }
   function onGeoErr(e) {
     dbg('GPS errore codice ' + e.code + ': ' + e.message);
@@ -793,7 +817,7 @@ function toCSV(rows) {
   $('cdcancel').onclick = () => abortRec('Registrazione annullata.');
 
   async function startRec() {
-    rec.on = true; rec.logging = false; rec.trace = []; rec.dist = 0; rec.prev = null; rec.lastPos = null; rec.gotFix = false;
+    rec.idx = 0; rec.lost = false; rec.on = true; rec.logging = false; rec.trace = []; rec.dist = 0; rec.prev = null; rec.lastPos = null; rec.gotFix = false;
     if (rec.me) { map.removeLayer(rec.me); rec.me = null; }
     if (rec.line) { map.removeLayer(rec.line); rec.line = null; }
     try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (_) { actx = null; }
