@@ -13,7 +13,8 @@
     "@capacitor/android": "^6.0.0",
     "@capacitor/core": "^6.0.0",
     "@capacitor/ios": "^6.0.0",
-    "@capacitor-community/background-geolocation": "^1.2.0"
+    "@capacitor-community/background-geolocation": "^1.2.0",
+    "leaflet": "1.9.4"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.0.0"

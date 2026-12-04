@@ -4,6 +4,13 @@ set -e
 cd "$(dirname "$0")/.."
 mkdir -p www
 cp ../index.html www/index.html
+# Leaflet dentro l'app (niente dipendenza dalla CDN)
+if [ -d node_modules/leaflet/dist ]; then
+  mkdir -p www/leaflet
+  cp node_modules/leaflet/dist/leaflet.js node_modules/leaflet/dist/leaflet.css www/leaflet/
+  cp -r node_modules/leaflet/dist/images www/leaflet/
+  sed -i 's|https://unpkg.com/leaflet@1.9.4/dist/|leaflet/|g' www/index.html
+fi
 
 PLIST=ios/App/App/Info.plist
 if [ -f "$PLIST" ] && ! grep -q NSLocationWhenInUseUsageDescription "$PLIST"; then
