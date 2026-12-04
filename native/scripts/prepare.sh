@@ -12,6 +12,16 @@ if [ -d node_modules/leaflet/dist ]; then
   sed -i 's|https://unpkg.com/leaflet@1.9.4/dist/|leaflet/|g' www/index.html
 fi
 
+# Runtime JS di Capacitor (registerPlugin): il ponte nativo da solo non lo fornisce
+CAP=node_modules/@capacitor/core/dist/capacitor.js
+if [ -f "$CAP" ]; then
+  cp "$CAP" www/capacitor.js
+  sed -i 's|<script src="leaflet/leaflet.js"></script>|<script src="capacitor.js"></script>\n&|; s|<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>|<script src="capacitor.js"></script>\n&|' www/index.html
+  grep -q 'src="capacitor.js"' www/index.html || { echo "ERRORE: capacitor.js non inserito in www/index.html"; exit 1; }
+else
+  echo "ERRORE: $CAP mancante (npm install?)"; exit 1
+fi
+
 PLIST=ios/App/App/Info.plist
 if [ -f "$PLIST" ] && ! grep -q NSLocationWhenInUseUsageDescription "$PLIST"; then
   python3 - "$PLIST" <<'PY'
