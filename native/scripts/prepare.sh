@@ -14,6 +14,8 @@ add='''	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Curve usa il GPS per posizionarti sul percorso e registrare la tua guida.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Curve registra la guida anche con lo schermo spento.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UIBackgroundModes</key>
 	<array><string>location</string></array>
 '''
