@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Curve">
-<title>Curve – prototipo v3.3</title>
+<title>Curve – prototipo v3.4</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
@@ -18,6 +18,10 @@
   #map { flex:0 0 34%; min-height:170px; border-bottom:1px solid var(--line); }
   body.has #map { flex:0 0 28%; }
   body.has #ctl { display:none; } body.has #nuovo { display:block; }
+  #map.sch { background-color:#06100f; background-image:linear-gradient(#10211f 1px,transparent 1px),linear-gradient(90deg,#10211f 1px,transparent 1px); background-size:40px 40px; }
+  #north { position:absolute; top:10px; left:10px; z-index:800; font:700 13px var(--mono); color:var(--acc); border:1px solid var(--line); background:rgba(6,16,15,.8); border-radius:10px; padding:4px 8px; display:none; pointer-events:none; }
+  #map.sch #north { display:block; }
+  .cn { font:700 11px/16px var(--mono); text-align:center; width:18px; height:18px; border-radius:50%; color:#06100f; border:1px solid #06100f; }
   body.rec #map { flex:0 0 0; min-height:0; height:0; overflow:hidden; border:0; }
   .leaflet-tile-pane { filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5); }
   #panel { flex:1; overflow:auto; padding:0 14px 150px; }
@@ -74,12 +78,12 @@
 </style>
 </head>
 <body>
-<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v3.3 caricata</pre>
+<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v3.4 caricata</pre>
 <div id="err" style="display:none;position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:7000;padding:12px 14px;border-radius:12px;background:#c62828;color:#fff;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.4)"><span id="errt"></span> <button id="errx" style="margin-left:8px;padding:4px 10px;background:#fff;color:#c62828;border:0">OK</button></div>
 <div id="recbar"><button id="rec" class="rec" style="width:100%">● REGISTRA PERCORSO</button></div>
 <div id="cd"><div class="n" id="cdn">3</div><div class="t" id="cdt"></div><button id="cdcancel" style="margin-top:28px;background:transparent;color:#fff;border-color:#fff">Annulla</button></div>
 <div id="app">
-  <div id="map"></div>
+  <div id="map"><div id="north">N ↑</div></div>
   <div id="panel">
     <div id="steps"><div class="on">1 PERCORSO</div><div>2 CURVE</div><div>3 GUIDA</div><div>4 CONFRONTO</div></div>
     <div id="idle">
@@ -474,7 +478,9 @@ function toCSV(rows) {
   const $ = (id) => document.getElementById(id);
   const map = L.map('map', { zoomControl: false }).setView([45.4642, 9.19], 12);
   L.control.zoom({ position: 'topright' }).addTo(map);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  // vista "rally": dopo Calcola solo il percorso su fondo scuro, nord in alto
+  function schematic(on) { try { if (on) map.removeLayer(tiles); else if (!map.hasLayer(tiles)) tiles.addTo(map); } catch (_) {} $('map').classList.toggle('sch', on); }
 
   let A = null, B = null, mA = null, mB = null, layer = L.layerGroup().addTo(map), last = null;
   const setStep = (i) => { document.querySelectorAll('#steps div').forEach((d, j) => { d.className = j === i ? 'on' : j < i ? 'done' : ''; }); document.body.classList.toggle('has', i >= 1); try { map.invalidateSize(); } catch (_) {} };
@@ -484,7 +490,7 @@ function toCSV(rows) {
 
   const mkMarker = (latlng, c) => L.circleMarker(latlng, { radius: 9, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1 }).addTo(map);
   function resetResults() {              // toglie percorso e tabelle, tiene i punti
-    layer.clearLayers(); last = null;
+    layer.clearLayers(); last = null; schematic(false);
     ['tw', 'exp', 'recbox', 'cmpbox', 'bestbox', 'out'].forEach(i => $(i).hidden = true);
     $('sum').textContent = ''; $('tw').innerHTML = ''; setStep(0);
   }
@@ -646,12 +652,17 @@ function toCSV(rows) {
       const res = analyze(route.geometry.coordinates, params, steps);
       last = { route, res, params };
       layer.clearLayers();
-      L.polyline(res.latlngs, { color: '#2dd4bf', weight: 4, opacity: .6 }).addTo(layer);
+      schematic(true);
+      L.polyline(res.latlngs, { color: '#2dd4bf', weight: 4, opacity: .55 }).addTo(layer);
       res.curves.forEach((c, i) => {
         const r = res.rows[i];
         const col = (c.tipo === 'curva' || c.tipo === 'svincolo') ? COL[r.gravita] : '#9e9e9e';
         L.polyline(res.latlngs.slice(c.s, c.e + 1), { color: col, weight: 8 }).addTo(layer)
           .bindTooltip(`${i + 1}: ${r.tipo} ${r.direzione} R${r.raggio_min_m} m`);
+        if (col !== '#9e9e9e' && L.divIcon) {
+          const mid = res.latlngs[Math.floor((c.s + c.e) / 2)];
+          L.marker(mid, { icon: L.divIcon({ className: '', html: `<div class="cn" style="background:${col}">${i + 1}</div>`, iconSize: [18, 18] }), interactive: false }).addTo(layer);
+        }
       });
       map.fitBounds(L.polyline(res.latlngs).getBounds(), { padding: [20, 20] });
       const km = (route.distance / 1000).toFixed(1), min = Math.round(route.duration / 60);
