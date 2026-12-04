@@ -1,0 +1,7 @@
+{
+  "appId": "it.bernini.curve",
+  "appName": "Curve",
+  "webDir": "www",
+  "backgroundColor": "#06100f",
+  "ios": { "contentInset": "never" }
+}

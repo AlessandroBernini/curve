@@ -1,0 +1,22 @@
+{
+  "name": "curve-native",
+  "version": "3.1.0",
+  "private": true,
+  "description": "Curve: guscio nativo (Capacitor) dell'app web in ../index.html",
+  "scripts": {
+    "prepare-www": "sh scripts/prepare.sh",
+    "sync": "npm run prepare-www && npx cap sync",
+    "android": "npm run sync && npx cap open android",
+    "ios": "npm run sync && npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/ios": "^6.0.0",
+    "@capacitor-community/background-geolocation": "^1.2.0",
+    "@capacitor-community/keep-awake": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}
