@@ -5,77 +5,96 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Curve">
-<title>Curve – prototipo v2.7</title>
+<title>Curve – prototipo v3.0</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-  :root { color-scheme: light dark; --bg:#fff; --fg:#111; --mut:#666; --line:#ddd; --acc:#0a64d6; --bad:#c62828; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#111; --fg:#eee; --mut:#999; --line:#333; --acc:#4da3ff; --bad:#ef5350; } }
+  :root { color-scheme: dark; --bg:#06100f; --card:#0e1c1b; --card2:#1b3331; --fg:#e8fffb; --mut:#8fb3ae; --line:#1f3a38; --acc:#2dd4bf; --ok:#a3e635; --bad:#fb7185; --warn:#fbbf24;
+          --s1:#67e8f9; --s2:#a3e635; --s3:#facc15; --s4:#fb923c; --s5:#f87171; --s6:#f0abfc;
+          --disp:'Barlow Condensed','Arial Narrow',system-ui,sans-serif; --mono:'JetBrains Mono',ui-monospace,monospace; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:15px/1.4 -apple-system, system-ui, sans-serif; }
   #app { display:flex; flex-direction:column; height:100%; padding-top:env(safe-area-inset-top); }
-  #map { flex:0 0 40%; min-height:190px; }
-  body.rec #map { flex:0 0 38%; }
-  #panel { flex:1; overflow:auto; padding:10px 12px calc(96px + env(safe-area-inset-bottom)); }
+  #map { flex:0 0 34%; min-height:170px; border-bottom:1px solid var(--line); }
+  body.has #map { flex:0 0 28%; }
+  body.has #ctl { display:none; } body.has #nuovo { display:block; }
+  body.rec #map { flex:0 0 0; min-height:0; height:0; overflow:hidden; border:0; }
+  .leaflet-tile-pane { filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5); }
+  #panel { flex:1; overflow:auto; padding:0 14px 150px; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
-  button { font:inherit; padding:10px 14px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
-  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
-  button.rec { background:var(--bad); border-color:var(--bad); color:#fff; font-weight:600; }
-  button:disabled { opacity:.45; }
-  #status { color:var(--mut); font-size:13px; min-height:1.4em; margin-bottom:6px; }
+  button { font:inherit; padding:12px 14px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--fg); min-height:44px; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#04201c; font-family:var(--disp); font-weight:700; font-size:22px; letter-spacing:.08em; min-height:56px; width:100%; border-radius:14px; }
+  button.rec { background:#ef4444; border-color:#ef4444; color:#fff; font-family:var(--disp); font-weight:700; font-size:22px; letter-spacing:.08em; min-height:56px; border-radius:14px; }
+  button:disabled { opacity:.4; }
+  #steps { display:flex; gap:6px; padding:12px 0 8px; }
+  #steps div { flex:1; font:500 10px/1 var(--mono); letter-spacing:.06em; color:var(--mut); }
+  #steps div::before { content:''; display:block; height:4px; border-radius:2px; background:var(--line); margin-bottom:6px; }
+  #steps div.on { color:var(--fg); } #steps div.on::before, #steps div.done::before { background:var(--acc); }
+  #status { color:var(--mut); font:400 12px/1.4 var(--mono); min-height:1.4em; margin:2px 0 8px; }
   details { margin:6px 0 10px; }
-  summary { color:var(--acc); }
-  label { display:inline-flex; flex-direction:column; font-size:12px; color:var(--mut); gap:2px; }
-  input[type=number] { width:92px; padding:8px; font:inherit; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
-  h3 { margin:14px 0 6px; font-size:15px; }
-  .tw { overflow-x:auto; border:1px solid var(--line); border-radius:10px; }
-  table { border-collapse:collapse; width:100%; font-size:13px; font-variant-numeric:tabular-nums; }
-  th, td { padding:6px 7px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--line); }
-  th { background:var(--bg); color:var(--mut); font-weight:600; }
-  td.l, th.l { text-align:left; }
-  .sev1{background:#e5393555} .sev2{background:#fb8c0055} .sev3{background:#fdd83555} .sev4{background:#9ccc6555} .sev5{background:#4dd0e155} .sev6{background:#90a4ae33}
-  tr.nr td { color:var(--mut); font-style:italic; background:transparent; }
-  tr.e-lento td:nth-child(7) { color:#1e88e5; font-weight:600; }
-  tr.e-veloce td:nth-child(7) { color:var(--bad); font-weight:600; }
-  tr.e-ok td:nth-child(7) { color:#2e7d32; font-weight:600; }
-  #sum, #csum { margin:6px 0; font-size:13px; }
-  textarea { width:100%; height:110px; font:12px ui-monospace, monospace; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:8px; margin-top:8px; }
+  summary { color:var(--acc); font:500 12px var(--mono); letter-spacing:.06em; }
+  label { display:inline-flex; flex-direction:column; font:400 11px var(--mono); color:var(--mut); gap:2px; }
+  input[type=number], input[type=search] { font:inherit; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--fg); }
+  input[type=number] { width:92px; padding:8px; }
+  h3 { margin:16px 0 6px; font:700 20px var(--disp); letter-spacing:.06em; text-transform:uppercase; color:var(--acc); }
+  #sum, #csum, #bsum { margin:6px 0; font:400 12px/1.5 var(--mono); color:var(--mut); }
+  textarea { width:100%; height:110px; font:12px var(--mono); background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:8px; margin-top:8px; }
   .warn { font-size:12px; color:var(--mut); margin-top:10px; }
-  .safe { font-size:13px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; margin:8px 0; }
+  .safe { font-size:13px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; margin:8px 0; background:var(--card); }
+  /* note a strisce */
+  .nt { display:flex; align-items:center; gap:12px; padding:11px 2px; border-bottom:1px solid var(--line); }
+  .nt .ic { flex:0 0 54px; height:54px; border-radius:12px; border:2px solid var(--c,var(--line)); display:flex; align-items:center; justify-content:center; color:var(--c,var(--mut)); }
+  .nt .mid { flex:1; min-width:0; }
+  .nt .v { font:700 30px/1 var(--disp); } .nt .v small { font:400 11px var(--mono); color:var(--mut); margin-left:6px; }
+  .nt .bar { height:6px; border-radius:3px; background:var(--line); margin-top:6px; position:relative; }
+  .nt .bar i { position:absolute; top:0; height:6px; border-radius:3px; background:var(--c); }
+  .nt .r { font:400 11px/1.4 var(--mono); color:var(--mut); text-align:right; white-space:nowrap; }
+  .nt.nr { color:var(--mut); padding:8px 2px; } .nt.nr .ic { flex:0 0 28px; height:28px; border:0; } .nt.nr .t { flex:1; font-size:14px; }
+  .nt .chip { font:500 10px var(--mono); padding:5px 8px; border-radius:8px; border:1px solid var(--c); color:var(--c); white-space:nowrap; letter-spacing:.04em; }
+  .nt .sub { font:400 11px var(--mono); color:var(--mut); }
+  .nt.cx .v { font-size:26px; }
+  #kbig { display:flex; align-items:center; gap:16px; padding:14px 16px; border-radius:16px; background:var(--card); border:1px solid var(--line); margin:6px 0 8px; }
+  #kbig b { font:700 52px/1 var(--disp); color:var(--acc); } #kbig span { font:400 11px/1.4 var(--mono); color:var(--mut); }
   /* registrazione */
-  #hud { display:none; text-align:center; }
-  body.rec #hud { display:block; }
-  body.rec #idle { display:none; }
-  #hspeed { font-size:84px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; margin-top:6px; }
-  #hspeed small { font-size:22px; font-weight:500; color:var(--mut); }
-  #hmeta { display:flex; justify-content:space-around; margin:10px 0 14px; color:var(--mut); font-size:14px; font-variant-numeric:tabular-nums; }
-  #hmeta b { display:block; color:var(--fg); font-size:20px; }
-  #stop { width:100%; padding:16px; font-size:18px; }
+  #hud { display:none; flex-direction:column; min-height:calc(100dvh - env(safe-area-inset-top) - 80px); }
+  body.rec #hud { display:flex; }
+  body.rec #idle, body.rec #steps { display:none; }
+  #hspeed { font:700 190px/.9 var(--disp); text-align:center; font-variant-numeric:tabular-nums; margin-top:8vh; }
+  #hspeed small { display:block; font:400 14px var(--mono); letter-spacing:.2em; color:var(--mut); margin-top:6px; }
+  #hmeta { display:flex; gap:8px; margin:auto 0 12px; }
+  #hmeta div { flex:1; padding:10px 4px; border-radius:12px; background:var(--card); border:1px solid var(--line); text-align:center; font:400 10px var(--mono); color:var(--mut); }
+  #hmeta b { display:block; color:var(--fg); font:700 26px/1.1 var(--disp); }
+  #stop { width:100%; }
+  #recbar { position:fixed; left:0; right:0; bottom:50px; z-index:900; padding:10px 14px 6px; background:linear-gradient(transparent,var(--bg) 35%); display:none; }
+  body.has:not(.rec) #recbar { display:block; }
   #cd { position:fixed; inset:0; z-index:5000; display:none; align-items:center; justify-content:center; flex-direction:column;
-        background:rgba(0,0,0,.95); color:#fff; text-align:center; }
-  #cd .n { font-size:180px; font-weight:800; line-height:1; }
-  #cd .t { font-size:16px; opacity:.85; margin-top:12px; padding:0 24px; }
+        background:rgba(0,0,0,.96); color:#fff; text-align:center; }
+  #cd .n { font:700 200px/1 var(--disp); color:var(--acc); }
+  #cd .t { font:400 13px var(--mono); opacity:.85; margin-top:12px; padding:0 24px; }
 </style>
 </head>
 <body>
-<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v2.7 caricata</pre>
+<pre id="dbg" style="position:fixed;left:0;right:0;bottom:0;z-index:6000;margin:0;padding:4px 8px calc(4px + env(safe-area-inset-bottom));font:11px/1.3 ui-monospace,monospace;background:rgba(0,0,0,.7);color:#9f9;pointer-events:none;white-space:pre-wrap">v3.0 caricata</pre>
 <div id="err" style="display:none;position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:7000;padding:12px 14px;border-radius:12px;background:#c62828;color:#fff;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.4)"><span id="errt"></span> <button id="errx" style="margin-left:8px;padding:4px 10px;background:#fff;color:#c62828;border:0">OK</button></div>
+<div id="recbar"><button id="rec" class="rec" style="width:100%">● REGISTRA PERCORSO</button></div>
 <div id="cd"><div class="n" id="cdn">3</div><div class="t" id="cdt"></div><button id="cdcancel" style="margin-top:28px;background:transparent;color:#fff;border-color:#fff">Annulla</button></div>
 <div id="app">
   <div id="map"></div>
   <div id="panel">
+    <div id="steps"><div class="on">1 PERCORSO</div><div>2 CURVE</div><div>3 GUIDA</div><div>4 CONFRONTO</div></div>
     <div id="idle">
+      <div id="ctl">
       <div class="row">
         <button id="locate">📍 Dove sono</button>
-        <button id="go" class="primary" disabled>Calcola</button>
         <button id="reset">Reset</button>
       </div>
       <div class="row">
         <input id="q" type="search" placeholder="Cerca destinazione (città, via, passo…)" enterkeyhint="search" autocomplete="off" autocapitalize="off"
-               style="flex:1;min-width:0;padding:10px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)">
+               style="flex:1;min-width:0;padding:12px;font-size:16px">
         <button id="search">Cerca</button>
       </div>
       <div id="res"></div>
-      <div id="status">Premi 📍 per partire da dove sei, poi cerca o tocca la destinazione.</div>
+      <button id="go" class="primary" disabled>CALCOLA CURVE</button>
       <details>
         <summary>Parametri (auto)</summary>
         <div class="row" style="margin-top:8px">
@@ -85,8 +104,11 @@
         </div>
         <div class="warn">v = √(k · a · R). Valori iniziali prudenti e da calibrare: sono ipotesi, non dati misurati.</div>
       </details>
+      </div>
+      <div id="status">Premi 📍 per partire da dove sei, poi cerca o tocca la destinazione.</div>
       <div id="sum"></div>
-      <div class="tw" id="tw" hidden><table id="tbl"></table></div>
+      <button id="nuovo" hidden style="width:100%;margin-bottom:6px">↺ NUOVO PERCORSO</button>
+      <div id="tw" hidden></div>
       <div class="row" id="exp" style="margin-top:10px" hidden>
         <button id="csv">Copia CSV</button>
         <button id="json">Copia JSON</button>
@@ -95,13 +117,13 @@
       <div id="recbox" hidden>
         <h3>Registrazione e confronto</h3>
         <div class="safe">Fissa il telefono al supporto e premi Registra <b>da fermo</b>: dopo 3 secondi di conto alla rovescia inizia la registrazione. Non toccare lo schermo mentre guidi: per fermare, accosta o fallo fare a un passeggero. Guida come guideresti normalmente, nel rispetto di limiti e codice.</div>
-        <div class="row"><button id="rec" class="rec">● Registra</button></div>
+        
       </div>
 
       <div id="cmpbox" hidden>
         <h3>Confronto con la tua guida</h3>
         <div id="csum"></div>
-        <div class="tw"><table id="ctbl"></table></div>
+        <div id="kbig"></div><div id="ctw"></div>
         <div class="row" style="margin-top:10px">
           <button id="ccsv">Copia confronto CSV</button>
           <button id="tcsv">Copia traccia grezza</button>
@@ -111,7 +133,7 @@
       <div id="bestbox" hidden>
         <h3>Miglior passaggio per curva</h3>
         <div id="bsum"></div>
-        <div class="tw"><table id="btbl"></table></div>
+        <div id="btw"></div>
         <div class="row" style="margin-top:10px">
           <button id="bcsv">Copia migliori CSV</button>
           <button id="bclr">Cancella passaggi</button>
@@ -123,15 +145,15 @@
     </div>
 
     <div id="hud">
-      <div id="hspeed">0 <small>km/h</small></div>
+      <div id="hspeed">0<small>KM/H</small></div>
       <div id="hmeta">
-        <div><b id="htime">0:00</b>tempo</div>
-        <div><b id="hdist">0.0</b>km</div>
-        <div><b id="hacc">–</b>precisione m</div>
-        <div><b id="hn">0</b>punti</div>
+        <div><b id="htime">0:00</b>TEMPO</div>
+        <div><b id="hdist">0.0</b>KM</div>
+        <div><b id="hacc">–</b>±M</div>
+        <div><b id="hn">0</b>PUNTI</div>
       </div>
-      <div id="hmsg" class="warn" style="margin:0 0 10px"></div>
-      <button id="stop" class="rec">■ Stop</button>
+      <div id="hmsg" class="warn" style="margin:0 0 10px;text-align:center"></div>
+      <button id="stop" class="rec">■ STOP</button>
     </div>
   </div>
 </div>
@@ -455,6 +477,7 @@ function toCSV(rows) {
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
 
   let A = null, B = null, mA = null, mB = null, layer = L.layerGroup().addTo(map), last = null;
+  const setStep = (i) => { document.querySelectorAll('#steps div').forEach((d, j) => { d.className = j === i ? 'on' : j < i ? 'done' : ''; }); document.body.classList.toggle('has', i >= 1); try { map.invalidateSize(); } catch (_) {} };
   const status = (t) => { $('status').textContent = t; };
   const rec = { on: false, logging: false, trace: [], watch: null, wake: null, me: null, line: null, t0: 0, dist: 0, prev: null, lastV: null };
 
@@ -462,7 +485,7 @@ function toCSV(rows) {
   function resetResults() {              // toglie percorso e tabelle, tiene i punti
     layer.clearLayers(); last = null;
     ['tw', 'exp', 'recbox', 'cmpbox', 'bestbox', 'out'].forEach(i => $(i).hidden = true);
-    $('sum').textContent = '';
+    $('sum').textContent = ''; $('tw').innerHTML = ''; setStep(0);
   }
   function refreshReady() {
     $('go').disabled = !(A && B);
@@ -470,8 +493,8 @@ function toCSV(rows) {
     else if (A) status('Partenza impostata. Cerca o tocca la destinazione.');
     else if (B) status('Destinazione impostata. Premi 📍 per partire dalla tua posizione, o tocca la partenza.');
   }
-  function setA(latlng) { if (rec.on) return; resetResults(); if (mA) map.removeLayer(mA); A = latlng; mA = mkMarker(latlng, '#2e7d32'); refreshReady(); }
-  function setB(latlng) { if (rec.on) return; resetResults(); if (mB) map.removeLayer(mB); B = latlng; mB = mkMarker(latlng, '#c62828'); refreshReady(); }
+  function setA(latlng) { if (rec.on) return; resetResults(); if (mA) map.removeLayer(mA); A = latlng; mA = mkMarker(latlng, '#a3e635'); refreshReady(); }
+  function setB(latlng) { if (rec.on) return; resetResults(); if (mB) map.removeLayer(mB); B = latlng; mB = mkMarker(latlng, '#2dd4bf'); refreshReady(); }
   function setPoint(latlng) {            // tocco sulla mappa: prima la partenza, poi l'arrivo
     if (rec.on) return;
     if (A && B && last) return status('Premi Reset per ricominciare con altri punti.');
@@ -484,7 +507,7 @@ function toCSV(rows) {
     status('Premi 📍 per partire da dove sei, poi cerca o tocca la destinazione.');
   }
   map.on('click', (e) => setPoint(e.latlng));
-  $('reset').onclick = clearAll;
+  $('reset').onclick = clearAll; $('nuovo').onclick = () => { clearAll(); $('nuovo').hidden = true; };
   $('locate').onclick = () => {
     if (!navigator.geolocation) return status('Geolocalizzazione non disponibile.');
     status('Cerco la tua posizione…');
@@ -568,7 +591,7 @@ function toCSV(rows) {
     return j.routes[0];
   }
 
-  const COL = { 1:'#e53935', 2:'#fb8c00', 3:'#fdd835', 4:'#9ccc65', 5:'#4dd0e1', 6:'#90a4ae' };
+  const COL = { 1:'#67e8f9', 2:'#a3e635', 3:'#facc15', 4:'#fb923c', 5:'#f87171', 6:'#f0abfc' };
   const HEAD = ['n','km','tipo','direzione','raggio_min_m','v_min_kmh','v_max_kmh','lunghezza_m','angolo_gradi','gravita','distanza_prossima_m'];
   const LBL  = ['#','km','tipo','dir','R m','v min','v max','lung. m','angolo °','grav.','al prossimo m'];
   const CHEAD = ['n','tipo','raggio_min_m','v_min_cons','v_max_cons','v_min_reale_kmh','esito','v_ingresso_kmh','rallent_pct','n_fix','a_lat_reale','k_implicito'];
@@ -576,10 +599,23 @@ function toCSV(rows) {
   const BLBL  = ['#','tipo','R m','cons. min','cons. max','migliore','esito','passaggi','a lat','k'];
   const CLBL  = ['#','tipo','R m','cons. min','cons. max','reale min','esito','ingresso','rall. %','fix','a lat','k'];
 
-  function table(el, head, lbl, rows, cls) {
-    el.innerHTML = '<thead><tr>' + lbl.map((h, i) => `<th class="${head[i] === 'tipo' || head[i] === 'esito' ? 'l' : ''}">${h}</th>`).join('') +
-      '</tr></thead><tbody>' + rows.map(r => `<tr class="${cls(r)}">` +
-      head.map(k => `<td class="${k === 'tipo' || k === 'esito' ? 'l' : ''}">${r[k]}</td>`).join('') + '</tr>').join('') + '</tbody>';
+  const ARW = (d, c, sz) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="${d === 'S' ? 'transform:scaleX(-1)' : ''}"><path d="M6 21V13a5 5 0 0 1 5-5h7"/><path d="M14 4l4 4-4 4"/></svg>`;
+  const RNG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 22v-4M12 2v4" stroke-linecap="round"/></svg>';
+  const TIPO = { rotonda: 'Rotonda', incrocio: 'Incrocio', partenza: 'Partenza', arrivo: 'Arrivo', svincolo: 'Svincolo', curva: 'Curva' };
+  const ESC = { 'più lento': ['SOTTO', 'var(--warn)'], 'più veloce': ['SOPRA', 'var(--bad)'], 'nel range': ['DENTRO', 'var(--ok)'] };
+  const isNR = (t) => !(t === 'curva' || t === 'svincolo');
+  // rows: righe di analyze(); mode: 'plan' | 'cmp' | 'best'
+  function notes(el, rows, mode) {
+    el.innerHTML = rows.map((r) => {
+      if (isNR(r.tipo)) return `<div class="nt nr"><div class="ic">${RNG}</div><div class="t">${TIPO[r.tipo] || r.tipo}</div><div class="sub">#${r.n}${r.km != null ? ' · km ' + r.km : ''}</div></div>`;
+      if (mode === 'plan') {
+        const c = `var(--s${r.gravita})`, lo = r.v_min_kmh, hi = r.v_max_kmh;
+        return `<div class="nt" style="--c:${c}"><div class="ic">${ARW(r.direzione, 'currentColor', 34)}</div><div class="mid"><div class="v">${lo}–${hi}<small>km/h</small></div><div class="bar"><i style="left:${Math.min(lo, 100)}%;width:${Math.max(2, Math.min(hi, 100) - Math.min(lo, 100))}%"></i></div></div><div class="r">#${r.n} · km ${r.km}<br>R ${r.raggio_min_m} m · ${r.angolo_gradi}°<br>grav. ${r.gravita}</div></div>`;
+      }
+      const real = mode === 'cmp' ? r.v_min_reale_kmh : r.v_migliore_kmh, e = ESC[r.esito];
+      const k = r.k_implicito === '' || r.k_implicito == null ? '' : ' · k ' + r.k_implicito;
+      return `<div class="nt cx" style="--c:${e ? e[1] : 'var(--mut)'}"><div class="v" style="flex:0 0 34px">${r.n}</div><div class="mid"><div class="sub">consigliato ${r.v_min_cons}–${r.v_max_cons} · R ${r.raggio_min_m} m${k}</div><div class="v">${real === '' || real == null ? '–' : real}<small>km/h ${mode === 'best' ? 'migliore (' + r.passaggi + ' pass.)' : 'reale'}</small></div></div>${e ? `<div class="chip">${e[0]}</div>` : '<div class="sub">n/d</div>'}</div>`;
+    }).join('');
   }
 
   $('go').onclick = async () => {
@@ -594,7 +630,7 @@ function toCSV(rows) {
       const res = analyze(route.geometry.coordinates, params, steps);
       last = { route, res, params };
       layer.clearLayers();
-      L.polyline(res.latlngs, { color: '#1565c0', weight: 4, opacity: .75 }).addTo(layer);
+      L.polyline(res.latlngs, { color: '#2dd4bf', weight: 4, opacity: .6 }).addTo(layer);
       res.curves.forEach((c, i) => {
         const r = res.rows[i];
         const col = (c.tipo === 'curva' || c.tipo === 'svincolo') ? COL[r.gravita] : '#9e9e9e';
@@ -604,7 +640,7 @@ function toCSV(rows) {
       map.fitBounds(L.polyline(res.latlngs).getBounds(), { padding: [20, 20] });
       const km = (route.distance / 1000).toFixed(1), min = Math.round(route.duration / 60);
       $('sum').textContent = `${km} km · ${min} min (stima del server di routing) · ${res.rows.length} ${res.rows.length === 1 ? 'punto' : 'punti'}`;
-      table($('tbl'), HEAD, LBL, res.rows, r => (r.tipo === 'curva' || r.tipo === 'svincolo') ? 'sev' + r.gravita : 'nr');
+      notes($('tw'), res.rows, 'plan'); setStep(1);
       ['tw', 'exp', 'recbox'].forEach(i => $(i).hidden = false);
       $('cmpbox').hidden = true;
       renderBest();
@@ -635,7 +671,7 @@ function toCSV(rows) {
     const b = bestOfPasses(last.res, passes); last.best = b;
     $('bsum').textContent = `${b.passes} passaggi salvati su questa strada` + (b.scartati ? ` (${b.scartati} scartati: percorso diverso)` : '') +
       (b.k_mediano != null ? ` · k implicito mediano dei migliori ${b.k_mediano} (su ${b.curve_usate} curve)` : '');
-    table($('btbl'), BHEAD, BLBL, b.rows, r => r.esito === 'più lento' ? 'e-lento' : r.esito === 'più veloce' ? 'e-veloce' : r.esito === 'nel range' ? 'e-ok' : 'nr');
+    notes($('btw'), b.rows, 'best');
     box.hidden = false;
   }
   $('bcsv').onclick = () => last && last.best && copy(toCSV(last.best.rows));
@@ -704,13 +740,13 @@ function toCSV(rows) {
     } else if (f.v == null || f.v < 0) f.v = 0;
     rec.prev = f; rec.trace.push(f);
     rec.lastV = f.v;
-    $('hspeed').firstChild.nodeValue = Math.round(f.v * 3.6) + ' ';
+    $('hspeed').firstChild.nodeValue = String(Math.round(f.v * 3.6));
     $('hn').textContent = rec.trace.length;
     $('hdist').textContent = (rec.dist / 1000).toFixed(1);
     const ll = [f.lat, f.lon];
     if (!rec.me) rec.me = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 2, fillColor: '#1e88e5', fillOpacity: 1 }).addTo(map);
     else rec.me.setLatLng(ll);
-    if (!rec.line) rec.line = L.polyline([ll], { color: '#ff6f00', weight: 4 }).addTo(map); else rec.line.addLatLng(ll);
+    if (!rec.line) rec.line = L.polyline([ll], { color: '#fbbf24', weight: 4 }).addTo(map); else rec.line.addLatLng(ll);
     map.setView(ll, Math.max(map.getZoom(), 15), { animate: false });
   }
   function onGeoErr(e) {
@@ -733,7 +769,7 @@ function toCSV(rows) {
     if (rec.me) { map.removeLayer(rec.me); rec.me = null; }
     if (rec.line) { map.removeLayer(rec.line); rec.line = null; }
     try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (_) { actx = null; }
-    $('hspeed').innerHTML = '0 <small>km/h</small>'; $('hn').textContent = '0'; $('hdist').textContent = '0.0'; $('htime').textContent = '0:00'; $('hacc').textContent = '–'; $('hmsg').textContent = '';
+    $('hspeed').innerHTML = '0<small>KM/H</small>'; $('hn').textContent = '0'; $('hdist').textContent = '0.0'; $('htime').textContent = '0:00'; $('hacc').textContent = '–'; $('hmsg').textContent = '';
     const cd = $('cd'); cd.style.display = 'flex';       // subito: l'utente vede che il tocco è arrivato
     $('cdn').textContent = '…'; $('cdt').textContent = 'Richiesta del GPS…';
     dbg('richiesta GPS…');
@@ -779,7 +815,8 @@ function toCSV(rows) {
       const s = cmp.summary;
       $('csum').textContent = `Agganciati ${s.fix_agganciati}/${s.fix_totali} punti · nel range ${s.nel_range} · più lenti ${s.piu_lenti} · più veloci ${s.piu_veloci} · senza dati ${s.nd}` +
         (s.k_implicito_mediano != null ? ` · k implicito mediano ${s.k_implicito_mediano} (su ${s.curve_usate_per_k} curve)` : '');
-      table($('ctbl'), CHEAD, CLBL, cmp.rows, r => r.esito === 'più lento' ? 'e-lento' : r.esito === 'più veloce' ? 'e-veloce' : r.esito === 'nel range' ? 'e-ok' : 'nr');
+      notes($('ctw'), cmp.rows, 'cmp'); setStep(3);
+      $('kbig').innerHTML = '<b>' + (s.k_implicito_mediano != null ? s.k_implicito_mediano : '–') + '</b><span>K IMPLICITO (MEDIANA)<br>più alto = guidi più forte della stima</span>';
       $('cmpbox').hidden = false;
       if (s.fix_agganciati > 0) { savePass(cmp.rows); renderBest(); }
       if (s.fix_agganciati === 0) showErr('Nessun punto della traccia è sulla strada calcolata: hai registrato un altro percorso? Controlla che partenza e arrivo coincidano con dove guidi.');
